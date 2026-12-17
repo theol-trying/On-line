@@ -111,6 +111,7 @@ const MARGE = 14;
 const SIDE_JEU = { pong: 200 };          // Pong encadre son plateau des flèches ▲▼ : cette largeur-là n'est pas négociable
 let sideJeu = 0;
 function layoutArena() {
+  setTimeout(caleTour, 0);                                         // la colonne a pu changer de largeur : le classement du tournoi aussi de hauteur
   const W = window.innerWidth, H = window.innerHeight;
   const hUtile = H - MARGE * 2;                                  // hauteur offerte au plateau : tout l'écran (le bandeau n'occupe que les colonnes)
   // Les colonnes ne prennent QUE le surplus : le plateau garde sa hauteur utile, et les
@@ -301,15 +302,28 @@ function note(txt) { if (!emoteToasts) return; const el = document.createElement
 let tourState = null;
 const tourBtn = document.getElementById('tourBtn');
 const tourBar = document.getElementById('tourBar');
+// Classement COMPLET du tournoi (17/12 : il s'arrêtait aux 4 premiers). Rangs à la compétition : ex æquo = même rang et même
+// médaille (1, 2, 2, 4…). Chaque entrée est un bloc insécable : la barre passe à la ligne entre deux joueurs, jamais au milieu.
 function renderTour() {
   if (!tourBar) return;
-  if (!tourState || !tourState.on) { tourBar.classList.add('hidden'); return; }
+  if (!tourState || !tourState.on) { tourBar.classList.add('hidden'); caleTour(); return; }
   tourBar.classList.remove('hidden');
   const gname = (gamesMeta.find(g => g.id === tourState.game) || {}).name || tourState.game;
-  const med = ['🥇', '🥈', '🥉'];
-  const sc = (tourState.scores || []).slice(0, 4).map((e, i) => `${med[i] || '·'} ${esc(e.name)} <b>${e.pts}</b>`).join(' &nbsp; ');
-  tourBar.innerHTML = `<b>🏆 Manche ${Math.min(tourState.idx + 1, tourState.total)}/${tourState.total}</b> — ${esc(gname)}${sc ? ' &nbsp;·&nbsp; ' + sc : ''}`;
+  const med = ['🥇', '🥈', '🥉'], sc = tourState.scores || [];
+  let rang = 0;
+  const lignes = sc.map((e, i) => { if (i === 0 || e.pts !== sc[i - 1].pts) rang = i + 1; return '<span class="trk">' + (rang <= 3 ? med[rang - 1] : rang + '.') + ' ' + esc(e.name) + ' <b>' + e.pts + '</b></span>'; }).join('');
+  tourBar.innerHTML = `<span class="trtete"><b>🏆 Manche ${Math.min(tourState.idx + 1, tourState.total)}/${tourState.total}</b> — ${esc(gname)}</span>${lignes}`;
+  caleTour();
 }
+// Plein écran (body.playing.dock) : le classement coiffe la colonne de droite et la liste des joueurs démarre juste sous lui
+// (--bandR, d'après sa hauteur réelle, qui dépend du nombre de joueurs et de la largeur de la colonne). Lit #tourBar par son
+// id : layoutArena() l'appelle avant que la constante tourBar ne soit définie.
+function caleTour() {
+  const tb = document.getElementById('tourBar'), de = document.documentElement, c = document.body.classList;
+  if (!tb || tb.classList.contains('hidden') || !c.contains('dock') || !c.contains('playing')) { de.style.removeProperty('--bandR'); return; }
+  de.style.setProperty('--bandR', Math.max(64, Math.ceil(tb.getBoundingClientRect().bottom + 8)) + 'px');
+}
+if (window.MutationObserver) new MutationObserver(caleTour).observe(document.body, { attributes: true, attributeFilter: ['class'] });   // entrée / sortie de partie, passage en plein écran
 function showPodium(scores) {
   const panel = document.getElementById('tourPanel'), body = document.getElementById('tourBody');
   if (!panel || !body) return;

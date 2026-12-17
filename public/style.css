@@ -389,7 +389,7 @@ body.playing.dock .stage canvas{ border-radius:6px; }
 body.playing.dock .theme-crt .canvas-wrap::after, body.playing.dock.theme-crt .canvas-wrap::after{ border-radius:6px; }
 /* colonne de droite : les joueurs, en liste verticale (la grille du lobby ne convient plus) */
 body.playing.dock #hud, body.playing.dock .hud{
-  position:fixed; z-index:2; top:var(--band); bottom:var(--gap); right:var(--gap);
+  position:fixed; z-index:2; top:var(--bandR, var(--band)); bottom:var(--gap); right:var(--gap);
   width:var(--sidew,260px); display:flex; flex-direction:column; gap:8px;
   overflow-y:auto; overflow-x:hidden; align-content:flex-start; }
 body.playing.dock .pc{ flex:0 0 auto; }
@@ -415,9 +415,12 @@ body.playing.gmcle .gmdock h4{ margin:6px 0 2px; }
 body.playing.dock #chatFloat{ top:12px; left:116px; bottom:auto; }
 body.playing.dock #emoteFloat{ top:12px; left:168px; bottom:auto; }
 body.playing.dock #emoteBar{ top:62px; left:116px; bottom:auto; }
-/* tournoi : au-dessus de la liste des joueurs (le haut de la colonne centrale est désormais le plateau) */
-body.playing.dock #tourBar{ position:fixed; z-index:11; top:10px; right:62px; left:auto; transform:none;
-  max-width:calc(var(--sidew,260px) - 48px); padding:5px 10px; font-size:12px; }
+/* tournoi : le classement COMPLET coiffe la colonne de droite, sous la rangée de boutons ; la liste des joueurs démarre sous
+   lui (--bandR, posé par caleTour() dans app.js d'après sa hauteur réelle) */
+body.playing.dock #tourBar{ position:fixed; z-index:11; top:var(--band); right:var(--gap); left:auto; transform:none;
+  width:var(--sidew,260px); max-width:none; box-sizing:border-box; padding:6px 10px; font-size:12px;
+  -webkit-justify-content:flex-start; justify-content:flex-start; }
+body.playing.dock #tourBar .trtete{ -webkit-flex:1 1 100%; flex:1 1 100%; }
 /* flèches de Pong : autant de place que le plateau, elles deviennent de vraies cibles */
 body.playing.dock .stage > div:not(.canvas-wrap) .touch{ width:76px; height:38vh; font-size:32px; }
 /* bouton pause flottant (visible seulement en partie, surtout utile au tactile) */
@@ -485,6 +488,7 @@ body:not(.playing) .pc{ min-height:66px; }
 .readybar{ display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px 12px;
   padding:7px 12px; max-width:min(96vw,760px); background:var(--panel); border:1px solid var(--border2); border-radius:14px; backdrop-filter:blur(8px); }
 .readybar.hidden{ display:none; }
+#tourBar .trk{ white-space:nowrap; }                       /* une entrée du classement du tournoi ne se coupe jamais */
 .readylist{ display:flex; flex-wrap:wrap; gap:5px 12px; align-items:center; }
 .readylist .rdy{ font-size:13px; color:var(--txt2); }
 .readylist .rdy.on{ color:var(--okTxt); }
