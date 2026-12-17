@@ -228,6 +228,22 @@ export function createBomb(room) {
   function bombFree(gx, gy) { if (gx < 1 || gy < 1 || gx >= GW - 1 || gy >= GH - 1) return false; if (cells[idx(gx, gy)] !== 0) return false; if (bombAt(gx, gy)) return false; for (const q of players) if (active(q) && Math.floor(q.x / CELL) === gx && Math.floor(q.y / CELL) === gy) return false; return true; }
   // la hitbox du joueur (rayon PR-1) chevauche-t-elle la case (gx,gy) ? (sert à savoir s'il est encore "sur" sa bombe)
   function overlapsCell(p, gx, gy) { const r = PR - 1; return gx >= Math.floor((p.x - r) / CELL) && gx <= Math.floor((p.x + r) / CELL) && gy >= Math.floor((p.y - r) / CELL) && gy <= Math.floor((p.y + r) / CELL); }
+  // Joueurs autorisés à traverser une bombe qui arrive sur (gx,gy) : TOUS ceux dont la hitbox touche la case, pas seulement
+  // ceux dont le centre y est (17/12 : un joueur à cheval sur la case — le poseur avec la bombe en ligne, un voisin, une bombe
+  // poussée ou lancée contre lui — était « dans » un obstacle : freeAt refusait chaque pas, il restait figé jusqu'à l'explosion).
+  function passants(gx, gy) { const s = new Set(); for (const q of players) if (active(q) && overlapsCell(q, gx, gy)) s.add(q.seat); return s; }
+  // Filet : un joueur ne reste jamais DANS un obstacle (bloc de mort subite tombé à cheval sur lui ou sur un protégé 🛡,
+  // bombe déplacée contre lui…). On le recale au centre de sa case si elle est libre, sinon au centre de la case voisine
+  // libre la plus proche — jamais au travers d'un mur. Rien de libre autour : il reste (le filet de fin de manche tranche).
+  function decoincer(p) {
+    const gx = Math.floor(p.x / CELL), gy = Math.floor(p.y / CELL);
+    let best = null, bd = Infinity;
+    for (const [dx, dy] of [[0, 0]].concat(DIRS4)) {
+      const x = ccx(gx + dx), y = ccx(gy + dy); if (!freeAt(p, x, y)) continue;
+      const d = Math.abs(x - p.x) + Math.abs(y - p.y); if (d < bd) { bd = d; best = [x, y]; }
+    }
+    if (best) { p.x = best[0]; p.y = best[1]; }
+  }
   function movePlayer(p) {
     let dx = p.inputs.left ? -1 : p.inputs.right ? 1 : 0;
     let dy = p.inputs.up ? -1 : p.inputs.down ? 1 : 0;
@@ -253,7 +269,7 @@ export function createBomb(room) {
     const b = bombAt(gx, gy); if (!b) return false;
     const tx = gx + dx, ty = gy + dy;
     if (!bombFree(tx, ty)) return false;
-    b.gx = tx; b.gy = ty; b.pass = new Set();      // une fois poussée, plus passable
+    b.gx = tx; b.gy = ty; b.pass = passants(tx, ty);   // une fois poussée, plus passable (sauf pour qui la chevauche déjà)
     fx.push({ type: 'place', x: tx, y: ty });
     return true;
   }
@@ -261,8 +277,7 @@ export function createBomb(room) {
     if (p.bombsActive >= p.maxBombs && !triche(p)) return false;   // triche : autant de bombes que d'appuis (une par case)
     if (gx < 1 || gy < 1 || gx >= GW - 1 || gy >= GH - 1) return false;
     if (bombAt(gx, gy) || cells[idx(gx, gy)] !== 0) return false;
-    const pass = new Set();
-    for (const q of players) if (active(q) && Math.floor(q.x / CELL) === gx && Math.floor(q.y / CELL) === gy) pass.add(q.seat);
+    const pass = passants(gx, gy);
     bombs.push({ gx, gy, owner: p.seat, fuse: BOMB_FUSE, power: p.power, pass, dead: false, remote: p.remote && !forceFuse && !p.bot });   // les bots n'utilisent jamais Action : leurs bombes restent minutées (sinon bombes éternelles)
     p.bombsActive++;
     fx.push({ type: 'place', x: gx, y: gy });
@@ -280,7 +295,7 @@ export function createBomb(room) {
     if (p.throw && b) {
       let tx = gx, ty = gy;
       for (let d = 1; d <= THROW_DIST; d++) { const cx = gx + p.face.x * d, cy = gy + p.face.y * d; if (!bombFree(cx, cy)) break; tx = cx; ty = cy; }
-      if (tx !== gx || ty !== gy) { b.gx = tx; b.gy = ty; b.pass = new Set(); fx.push({ type: 'throw', x: tx, y: ty }); return; }
+      if (tx !== gx || ty !== gy) { b.gx = tx; b.gy = ty; b.pass = passants(tx, ty); fx.push({ type: 'throw', x: tx, y: ty }); return; }
     }
     if (p.remote) { const q = []; for (const bb of bombs) if (!bb.dead && bb.owner === p.seat && bb.remote) q.push(bb); while (q.length) detonate(q.shift(), q); bombs = bombs.filter(b2 => !b2.dead); }
   }
@@ -513,6 +528,7 @@ export function createBomb(room) {
       if (!active(p) || p.skullUntil <= tick) continue;
       for (const q of players) if (q !== p && active(q) && q.skullUntil <= tick && (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < (PR * 1.6) ** 2) applySkull(q, p.skullKind);
     }
+    for (const p of players) if (active(p) && !freeAt(p, p.x, p.y)) decoincer(p);   // jamais figé dans un bloc tombé ou une bombe
     for (const b of bombs) for (const s of [...b.pass]) { const q2 = players[s]; if (!q2 || !active(q2) || !overlapsCell(q2, b.gx, b.gy)) b.pass.delete(s); } // on ne reste "traversant" que tant que la hitbox touche encore la bombe (sinon on restait coincé à cheval dessus)
     // explosions : qui meurt ? (pas de tir allié)
     if (blasts.length) {
@@ -620,7 +636,8 @@ export function createBomb(room) {
     if (gameState === 'play' && roundOver()) endRound();
   }
 
-  return { onJoin, onLeave, onRename, onMessage, onKick, tick: tick_, isIdle: editable };
+  // _etat : lecture de l'état vivant, pour les tests seulement (test/bomberman-coincement.mjs) ; le hub ne l'appelle jamais
+  return { onJoin, onLeave, onRename, onMessage, onKick, tick: tick_, isIdle: editable, _etat: () => ({ players, cells, bombs, gameState }) };
 }
 
 export default { meta: { id: GID, name: 'Bomberman', min: 1, max: 8, tickHz: TICK_HZ, desc: 'Labyrinthe, bombes, bonus/malus, équipes, mort subite' }, create: createBomb };

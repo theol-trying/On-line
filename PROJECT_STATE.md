@@ -121,6 +121,15 @@ Pour **ajouter un jeu** : créer `games/<id>/server.js` + `public/games/<id>/{cl
 - **Mode revanche** (bouton ☠, OFF par défaut, ≥2 joueurs) : à la mort, le joueur ne disparaît pas → devient **revenant** sur l'**anneau du bord** (`RING`, sens horaire) ; il se déplace le long du cadre (`revMove`, `REV_MOVE_EVERY=5`) et **pose des bombes vers la case intérieure adjacente** (`revBomb`/`innerCell`). S'il élimine un **vivant** depuis le bord, il **ressuscite** (`reviveRevenant` : spawn ou `freeInteriorCell`, invuln 2 s). Fin via `roundOver()` : plus aucun vivant **ou** un seul camp présent (vivant **ou** revenant) ; **terminaison garantie par la mort subite** (l'arène se remplit → plus de case de résurrection). `endRound` revanche : gagnant = seul camp présent, sinon meilleur total de kills ; places = vivants d'abord puis par `elimTick`. Snapshot : `revenge`, joueur `rvn`. Client : revenant translucide sur le bord + case visée (pour soi), badge HUD « ☠ revanche ».
 - Commandes : ↑↓←→ / WASD, **Espace/B** bombe, **X/Maj** action, **P** pause ; tactile : dpad + 💣 + 🧤.
 - Messages C→S : input{up,down,left,right}, bomb, action, start, pause, mode, gen, ff, lbreset.
+- **Jamais figé (17/12)** — retours de partie : « bloqués par les blocs qui tombent à la fin » et « les bombes nous bloquent en
+  les posant, même nos propres bombes ». Cause commune : la hitbox (rayon `PR - 1`) restait DANS un obstacle, et `freeAt`
+  refusait alors chaque pas. Une bombe ne laissait passer que les joueurs dont le CENTRE était sur sa case : tout joueur à
+  cheval (voisin, poseur avec la bombe en ligne, bombe poussée ou lancée contre lui) était emmuré ; un bloc de mort subite
+  tombé à cheval sur un joueur (ou pile sur un protégé 🛡) aussi. Correctifs : `passants(gx, gy)` = tous ceux dont la hitbox
+  touche la case (pose, poussée, lancer) ; `decoincer(p)` à chaque tick pour tout joueur dont la position n'est pas libre
+  (recalé au centre de sa case, sinon de la case voisine libre la plus proche, jamais au travers d'un mur). Test :
+  `test/bomberman-coincement.mjs` (dans `npm test`, lit l'état par `g._etat()`, réservé aux tests) — il échouait 4 fois sur 5
+  avant le correctif.
 
 ## Jeu : SNAKE  (`snake`, 1–6, tickHz 12)
 - Grille 30×30 (CELL 17, ARENA 510). Chaque joueur = un serpent (file de cellules). FFA ou équipes (⚔, dernier **camp** en vie).
@@ -573,6 +582,11 @@ en QWERTY, et W A S D reste valable. Textes d'aide mis à jour (« Z Q S D (W A 
     reprendre. **Reprise en 3, 2, 1** : le hub diffuse `{ t: 'reprise', n }` chaque seconde (grand chiffre `#repriseOverlay`),
     le jeu reste en pause pendant le décompte puis repart (`game.onMessage(SYS, { t: 'pause' })`) ; décompte annulé si la
     partie n'est plus en pause (abandon, fin, changement de jeu).
+  · **En partie, sans pause (17/12)** : la même liste Expulser / Bannir s'affiche dans la colonne de gauche, SOUS le chat
+    (`#gmDock` / `#kickDock` dans `#chatPanel`, visible seulement avec `body.playing.gmcle`), et le bouton 👑 `#gmFloat`
+    reste affiché en partie (à côté de la pause). Les jeux referment tous les panneaux à chaque instantané (`closeGamePanels`) :
+    le panneau 👑 y échappe désormais, comme le chat. Vérifié sur deux onglets : expulsion en pleine manche puis retour d'un
+    clic, bannissement 1 min en pleine course (reconnexion refusée tant que la minute court).
 - **Équipes** FFA/2v2/2v2v2/3v3 (2v2 à 4 joueurs ; 2v2v2 & 3v3 à 6). Couleur d'équipe (palette Okabe-Ito en daltonien).
 - **Tir allié** (Tank & Bomberman, bouton 🤝, actif seulement en équipes, **OFF par défaut**) : ON = les obus/mines/explosions
   touchent les coéquipiers. La **bombe/obus propre** blesse toujours son auteur ; en ON un kill d'allié est crédité.
