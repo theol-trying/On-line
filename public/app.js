@@ -134,11 +134,15 @@ layoutArena();
 function closePanels() { document.querySelectorAll('.settings').forEach(p => p.classList.add('hidden')); scrim.classList.add('hidden'); }
 function togglePanel(p) { const show = p.classList.contains('hidden'); closePanels(); if (show) { p.classList.remove('hidden'); scrim.classList.remove('hidden'); } }
 // Les 5 jeux appellent closePanels() à CHAQUE instantané de partie (60×/s) pour dégager l'écran.
-// Le chat doit y échapper, sinon il se referme sous les doigts et devient inutilisable en jeu.
+// Le chat doit y échapper, sinon il se referme sous les doigts et devient inutilisable en jeu ; le panneau
+// 👑 Game master aussi (expulser / bannir un joueur EN PARTIE, sans pause — demande du 17/12).
 // C'est cette fonction-là qui est passée aux modules de jeu, pas closePanels.
+let gmPanelEl = null;
 function closeGamePanels() {
-  document.querySelectorAll('.settings').forEach(p => { if (p !== chatPanel) p.classList.add('hidden'); });
-  if (!chatPanel || chatPanel.classList.contains('hidden')) scrim.classList.add('hidden');
+  if (!gmPanelEl) gmPanelEl = document.getElementById('gmPanel');
+  document.querySelectorAll('.settings').forEach(p => { if (p !== chatPanel && p !== gmPanelEl) p.classList.add('hidden'); });
+  const ouvert = p => p && !p.classList.contains('hidden');
+  if (!ouvert(chatPanel) && !ouvert(gmPanelEl)) scrim.classList.add('hidden');
 }
 scrim.onclick = closePanels;
 document.querySelectorAll('.sclose').forEach(b => b.onclick = closePanels);
@@ -214,16 +218,17 @@ let adminKey = '';                       // clé admin = marqueur « game master
   if (adminKey) { document.body.classList.add('gmcle'); if (gmBtn) gmBtn.style.display = ''; }
   if (gmBtn && gmPanel) gmBtn.onclick = () => { togglePanel(gmPanel); renderKick(); };
   if (gmFloat && gmPanel) gmFloat.onclick = () => { togglePanel(gmPanel); renderKick(); };
-  const kickList = document.getElementById('kickList');
-  if (kickList) {
-    kickList.onclick = e => {
-      const b = e.target.closest ? e.target.closest('button[data-k]') : null; if (!b) return;
-      const nom = b.getAttribute('data-n') || '', ban = +b.getAttribute('data-ban') || 0;
-      if (b.getAttribute('data-k') === 'j') { if (confirm(ban ? 'Bannir ' + nom + (ban >= 3600 ? ' 1 heure' : ' ' + ban / 60 + ' min') + ' ?' : 'Expulser ' + nom + ' ? (il pourra revenir)')) send({ t: 'kick', id: b.getAttribute('data-id'), ban }); }
-      else send({ t: 'kickbot', seat: +b.getAttribute('data-seat') });
-    };
-    setInterval(renderKick, 1000);                      // rafraîchie seulement quand le panneau est ouvert (renderKick vérifie)
-  }
+  // deux listes identiques : le panneau 👑 (accueil, pause, bouton en partie) et celle de la colonne du chat en partie
+  const clicKick = e => {
+    const b = e.target.closest ? e.target.closest('button[data-k]') : null; if (!b) return;
+    const nom = b.getAttribute('data-n') || '', ban = +b.getAttribute('data-ban') || 0;
+    if (b.getAttribute('data-k') === 'j') { if (confirm(ban ? 'Bannir ' + nom + (ban >= 3600 ? ' 1 heure' : ' ' + ban / 60 + ' min') + ' ?' : 'Expulser ' + nom + ' ? (il pourra revenir en se reconnectant)')) send({ t: 'kick', id: b.getAttribute('data-id'), ban }); }
+    else send({ t: 'kickbot', seat: +b.getAttribute('data-seat') });
+  };
+  const kickList = document.getElementById('kickList'), kickDock = document.getElementById('kickDock');
+  if (kickList) kickList.onclick = clicKick;
+  if (kickDock) kickDock.onclick = clicKick;
+  if (kickList || kickDock) setInterval(renderKick, 1000);   // rafraîchies seulement quand elles sont affichées (renderKick vérifie)
   if (adminResetBtn) adminResetBtn.onclick = () => {
     if (!adminKey || !confirm('Réinitialiser TOUS les classements (chaque jeu + classement global) ? Action irréversible.')) return;
     send({ t: 'adminreset', key: adminKey });
@@ -232,19 +237,26 @@ let adminKey = '';                       // clé admin = marqueur « game master
   };
 })();
 
-// Liste « 👢 Exclure » (boîte Admin, clé seulement) : humains de la salle (sauf soi) et bots de la manche en cours.
+// Listes « 👢 Exclure » (clé admin seulement) : humains de la salle (sauf soi) et bots de la manche en cours.
+// #kickList : panneau 👑 Game master ; #kickDock : sous le chat, en partie (boutons plus serrés, retour à la ligne).
 function renderKick() {
-  const el = document.getElementById('kickList');
-  if (!el || !adminKey || !el.offsetParent) return;
+  if (!adminKey) return;
+  for (const id of ['kickList', 'kickDock']) {
+    const el = document.getElementById(id);
+    if (!el || !el.offsetParent) continue;
+    const html = kickHtml(id === 'kickDock');
+    if (el._h !== html) { el._h = html; el.innerHTML = html; }
+  }
+}
+function kickHtml(serre) {
   const st = stateCache[activeId], bots = st && Array.isArray(st.players) ? st.players.filter(p => p && p.bot && p.playing && p.alive !== false) : [];
   const humains = roomPlayers.filter(p => p.id !== you.id);
-  const bouton = (attrs, txt, rouge) => '<button class="ghostbtn" style="margin:0 0 0 6px;width:auto;padding:4px 8px;font-size:12px' + (rouge ? ';background:rgba(224,80,74,.18);border-color:rgba(224,80,74,.5);color:#ffd9d6' : '') + '" ' + attrs + '>' + txt + '</button>';
+  const bouton = (attrs, txt, rouge) => '<button class="ghostbtn" style="margin:' + (serre ? '3px 5px 0 0' : '0 0 0 6px') + ';width:auto;padding:4px ' + (serre ? '6px' : '8px') + ';font-size:12px' + (rouge ? ';background:rgba(224,80,74,.18);border-color:rgba(224,80,74,.5);color:#ffd9d6' : '') + '" ' + attrs + '>' + txt + '</button>';
   const rows = humains.map(p => { const a = 'data-k="j" data-id="' + esc(p.id) + '" data-n="' + esc(p.name || 'ce joueur') + '"';
       return '<div class="srow" style="flex-wrap:wrap"><span>' + esc(p.name || 'Sans pseudo') + (p.role === 'spectator' ? ' 👁' : '') + '</span><span>' + bouton(a + ' data-ban="0"', '👢 Expulser') +
         bouton(a + ' data-ban="60"', '⛔ 1 min', 1) + bouton(a + ' data-ban="600"', '⛔ 10 min', 1) + bouton(a + ' data-ban="3600"', '⛔ 1 h', 1) + '</span></div>'; })
     .concat(bots.map(p => '<div class="srow"><span>' + esc(p.name || ('Bot ' + (p.seat + 1))) + '</span>' + bouton('data-k="b" data-seat="' + (p.seat | 0) + '"', '🤖 Retirer') + '</div>'));
-  const html = rows.length ? rows.join('') : '<div class="note">Personne à exclure.</div>';
-  if (el._h !== html) { el._h = html; el.innerHTML = html; }
+  return rows.length ? rows.join('') : '<div class="note">Personne à exclure.</div>';
 }
 
 /* ---------- ping ---------- */

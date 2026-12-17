@@ -683,6 +683,11 @@
         <input id="chatInput" maxlength="140" placeholder="Un mot pour le salon…" autocomplete="off">
         <button id="chatSend" class="rbtn">Envoyer</button>
       </div>
+      <!-- game master (clé admin seulement) : en partie, expulser / bannir sans quitter le jeu ni le mettre en pause -->
+      <div id="gmDock" class="gmdock">
+        <h4>👑 Game master · joueurs</h4>
+        <div id="kickDock"></div>
+      </div>
       <div class="note">Les messages restent dans le salon (20 derniers) et s'affichent aussi en petite bulle, même pendant une partie.</div>
     </div>
   </div>

@@ -401,6 +401,16 @@ body.playing.dock.nochat #chatPanel{ display:none; }
 body.playing.dock #chatPanel .sbody{ flex:1 1 auto; min-height:0; overflow:hidden; }
 body.playing.dock #chatPanel .chatlog{ flex:1 1 auto; max-height:none; }
 body.playing.dock #chatPanel .note{ display:none; }          /* la colonne est étroite : on garde le journal et la saisie */
+/* Game master (clé admin, body.gmcle) : en partie, la liste Expulser / Bannir sous le chat (demande du 17/12). Hauteur
+   bornée : le journal du chat garde la place restante. Invisible pour tous les autres joueurs. */
+.gmdock{ display:none; }
+body.playing.gmcle .gmdock{ display:block; -webkit-flex:0 0 auto; flex:0 0 auto; max-height:42%; overflow-y:auto;
+  margin-top:8px; padding-top:2px; border-top:1px solid rgba(255,255,255,.12); }
+body.playing.gmcle .gmdock h4{ margin:6px 0 2px; }
+.gmdock .srow{ -webkit-flex-wrap:wrap; flex-wrap:wrap; min-height:0; padding:5px 0; font-size:12px; }
+.gmdock .srow > span:first-child{ -webkit-flex:1 1 100%; flex:1 1 100%; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gmdock .srow > span + span{ display:-webkit-flex; display:flex; -webkit-flex-wrap:wrap; flex-wrap:wrap; }
+.gmdock .note{ display:block !important; }
 /* bandeau du haut : quitter · chat · émotes à gauche, pause · réglages à droite */
 body.playing.dock #chatFloat{ top:12px; left:116px; bottom:auto; }
 body.playing.dock #emoteFloat{ top:12px; left:168px; bottom:auto; }
@@ -426,9 +436,11 @@ body.playing #pauseFloat, body.playing .pauseFloat{ display:block; }
 /* réglages d'affichage flottants : seulement en pause (jeu figé) */
 #setFloat{ position:fixed; top:12px; right:64px; z-index:11; display:none; }
 body.paused #setFloat{ display:block; }
-/* game master (clé admin) : panneau ouvert depuis la pause */
+/* game master (clé admin) : bouton 👑 en partie, pause ou pas (expulser / bannir sans arrêter le jeu) ; à côté de la
+   pause en jeu, décalé d'un cran en pause pour laisser sa place au ⚙ */
 #gmFloat{ position:fixed; top:12px; right:116px; z-index:11; display:none; }
-body.paused.gmcle #gmFloat{ display:block; }
+body.playing.gmcle #gmFloat, body.paused.gmcle #gmFloat{ display:block; }
+body.playing.gmcle:not(.paused) #gmFloat{ right:64px; }
 /* reprise après une pause : 3, 2, 1 en grand au centre */
 #repriseOverlay{ position:fixed; left:50%; top:42%; z-index:30; display:none; pointer-events:none; -webkit-transform:translate(-50%,-50%); transform:translate(-50%,-50%);
   font-size:120px; font-weight:900; color:#ffd23a; text-shadow:0 6px 0 rgba(0,0,0,.45), 0 0 30px rgba(255,210,58,.6); -webkit-user-select:none; user-select:none; }
@@ -788,6 +800,8 @@ body.game-micro:not(.flat) canvas{ box-shadow:0 16px 50px rgba(0,0,0,.65),0 0 0 
   /* Visibles seulement là où ils servent, comme sur PC. Avant, `display:flex` posé ici sans condition les
      affichait AUSSI dans le lobby des téléphones (défaut présent depuis juin). */
   body.playing #pauseFloat, body.playing .pauseFloat, body.playing #quitFloat, body.paused #setFloat{ display:flex; }
+  #gmFloat{ top:9px; width:42px; height:42px; padding:0; font-size:17px; align-items:center; justify-content:center; opacity:.6; }
+  body.playing.gmcle #gmFloat, body.paused.gmcle #gmFloat{ display:flex; }
   #quitFloat::before{ content:'✕'; font-size:17px; }
   #pauseFloat:active, .pauseFloat:active, #quitFloat:active, #setFloat:active{ opacity:1; }
   #emoteFloat{ width:40px; height:40px; font-size:18px; opacity:.55; }
