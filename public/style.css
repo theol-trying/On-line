@@ -329,6 +329,10 @@ body.playing.dock.game-pong .stage{ --amb:#0a0a14;             /* champ d'étoil
   -webkit-animation:ambStars 70s linear infinite; animation:ambStars 70s linear infinite; }
 @-webkit-keyframes ambStars{ to{ background-position:0 113px, 30px 111px; } }
 @keyframes ambStars{ to{ background-position:0 113px, 30px 111px; } }
+/* le fond suit la borne de la manche (data-pgborne, thème Néon) */
+body.game-pong[data-pgborne=aquarium]:not(.theme-light):not(.theme-crt):not(.flat)::before, body.game-pong[data-pgborne=aquarium]:not(.theme-light):not(.theme-crt):not(.flat)::after, body.game-pong[data-pgborne=aquarium]:not(.theme-light):not(.theme-crt):not(.flat) .stage::before, body.game-pong[data-pgborne=aquarium]:not(.theme-light):not(.theme-crt):not(.flat) .stage::after{ filter:hue-rotate(-58deg) saturate(1.05); }
+body.game-pong[data-pgborne=flipper]:not(.theme-light):not(.theme-crt):not(.flat)::before, body.game-pong[data-pgborne=flipper]:not(.theme-light):not(.theme-crt):not(.flat)::after, body.game-pong[data-pgborne=flipper]:not(.theme-light):not(.theme-crt):not(.flat) .stage::before, body.game-pong[data-pgborne=flipper]:not(.theme-light):not(.theme-crt):not(.flat) .stage::after{ filter:hue-rotate(68deg) saturate(1.1); }
+body.game-pong[data-pgborne=orbite]:not(.theme-light):not(.theme-crt):not(.flat)::before, body.game-pong[data-pgborne=orbite]:not(.theme-light):not(.theme-crt):not(.flat)::after, body.game-pong[data-pgborne=orbite]:not(.theme-light):not(.theme-crt):not(.flat) .stage::before, body.game-pong[data-pgborne=orbite]:not(.theme-light):not(.theme-crt):not(.flat) .stage::after{ filter:hue-rotate(-84deg) saturate(.75) brightness(.95); }
 body.playing.dock.game-pong.theme-crt .stage{ --amb:#04140b; }
 body.playing.dock.game-pong.theme-light .stage{ --amb:#e4e8f3;
   background-image:radial-gradient(rgba(20,30,60,.16) 1px, transparent 1.7px), radial-gradient(rgba(20,30,60,.09) 1px, transparent 1.5px); }

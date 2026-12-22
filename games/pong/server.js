@@ -109,6 +109,7 @@ const defaultRules = () => ({ winMode: 'survivor', roundsTarget: 3, killsTarget:
 export function createPong(room) {
   /* ---- état de la partie (par instance) ---- */
   let players, balls, powerups, bumpers, gameState, winner, fx, tick, nextPuTick, geo, botCount, mode, nteams;
+  let manche = 0;                                      // numéro de manche (le client en déduit le décor)
   let preset, cfg, roundBounces, nParts, deaths, endTick, countdownUntil;
   let rules, sdActive, sdScale, lastConceder, matchWonPending, matchWinner, slowUntil;   // matchWonPending/matchWinner : seulement le mode « premier à K éliminations » (kills)
   // Match en N manches (games/match.js) DÉRIVÉ des règles : winMode 'rounds' → cible = roundsTarget ; survivor / kills → cible 1 (match = null).
@@ -253,7 +254,7 @@ export function createPong(room) {
     }
     balls = [makeBall()]; powerups = []; bumpers = rules.bumpers ? makeBumpers() : [];
     winner = null; fx = []; tick = 0; nextPuTick = cfg.puMin;
-    countdownUntil = COUNTDOWN_TICKS; gameState = 'countdown';
+    countdownUntil = COUNTDOWN_TICKS; gameState = 'countdown'; manche++;
   }
 
   function backToLobby() {            // abandon : retour au lobby en pleine partie (même s'il ne reste que des bots)
@@ -705,7 +706,7 @@ export function createPong(room) {
       else geoOut = undefined;
     }
     return {
-      gs: gameState, winner, fx, botCount, connected: connectedCount(), maxBots: maxBots(),
+      gs: gameState, round: manche, winner, fx, botCount, connected: connectedCount(), maxBots: maxBots(),
       mode, nteams, preset, maxLives: cfg.lives, aw: W, ah: H,
       wallBoost: wallBoostOn(),                        // le client dessine les bords éliminés en bumpers
       pspd: Math.round(PAD_SPD * 100) / 100,           // vitesse raquette par tick : le client PRÉDIT la sienne avec

@@ -14,6 +14,7 @@
 //  - bonus au sol en PICTOGRAMMES vectoriels (jamais d'emoji dans le canvas : ils varient d'un OS à l'autre).
 // Perf : aucune lueur par shadowBlur en jeu (sprites de dégradé pré-rendus, traits larges translucides),
 // particules plafonnées ; tout le décoratif est coupé par « Réduire les effets ».
+import { creerBornes } from './bornes.js';
 import { W as W0, H as H0, BALL_R, PAD_W, PAD_OFF, PU_R } from './shared.js';
 let W = W0, H = H0;        // espace logique : agrandi par le serveur selon le nombre de joueurs (snapshot aw/ah)
 import { createMusic } from '../../music.js';
@@ -34,6 +35,7 @@ import { createEcranFin } from '../../ecran-fin.js';               // fin de man
 import { boutonMatch, texteMatch, balleDeMatch, titreFin, pastillesTexte } from '../../match.js';   // match en N manches : bouton GM, chip HUD, balle de match, titre de fin, pastilles
 
 // Duel final (crepuscule.js) : quand il ne reste que 2 joueurs ou 2 équipes, la nuit tombe en ~4 s.
+const BORNES = creerBornes({ rgba: (h, a) => rgba(h, a) });   // décors de borne d'arcade : un par manche, en thème Néon seulement
 const DUEL = creerDuel(), duelAnnonce = () => msgGlobal('⚔', 'Duel final !', { color: '#ff5a3c' });
 
 const SHAPE = { 2: 'Face à face', 3: 'Triangle', 4: 'Carré', 5: 'Pentagone', 6: 'Hexagone', 7: 'Heptagone', 8: 'Octogone', 9: 'Ennéagone', 10: 'Décagone' };
@@ -208,7 +210,7 @@ function picto(g, t, core) {
 
 export default (function () {
   let A, send, root, cv, ctx, togglePanel = () => {}, closePanels = () => {};
-  let CC = PAL.normal, TEAMCC = TEAMPAL.normal, TH = THEMES.neon;
+  let CC = PAL.normal, TEAMCC = TEAMPAL.normal, TH = THEMES.neon, borne = -1;
   let mySeat = -1, maxLives = 5, snap = null, prevGs = 'lobby', teamMode = false;
   let board = [], history = [], endShown = false, inGamePrev = false;
   let buf = [], trails = [];
@@ -266,9 +268,14 @@ export default (function () {
   function applyColors() {
     CC = PAL[A.palette] || PAL.normal; TEAMCC = TEAMPAL[A.palette] || TEAMPAL.normal;
     TH = THEMES[A.theme] || THEMES.neon;
+    if (TH.key === 'neon' && borne >= 0) TH = Object.assign({}, THEMES.neon, BORNES[borne]);
     bgKey = ''; fieldKey = ''; lobbyKey = ''; logoKey = ''; sprites = {}; spriteN = 0; scanPat = null;   // décors et sprites dépendent du thème / du contraste
   }
 
+  function choisirBorne(m) {                               // déduite du numéro de manche : la même pour tout le monde
+    const k = Math.max(0, (m.round | 0) - 1) % BORNES.length; if (k === borne) return;
+    borne = k; document.body.setAttribute('data-pgborne', BORNES[k].borne); applyColors();
+  }
   function resizeCanvas() {
     const dpr = window.devicePixelRatio || 1;
     const size = arenaSize({ max: 1100, side: 200, hLobby: 0.66, hPlay: 0.86 });   // side : les flèches ▲▼ encadrent le plateau sur desktop
@@ -497,7 +504,7 @@ export default (function () {
   function onState(m) {
     if (m.aw && m.aw !== W) { W = m.aw; H = m.ah || m.aw; }  // arène redimensionnée (nb de joueurs)
     if (m.geo === undefined && snap) m.geo = snap.geo;      // delta réseau : géométrie absente = inchangée (null = vraiment vide)
-    const prev = snap; snap = m;
+    const prev = snap; snap = m; choisirBorne(m);
     if (prevGs === 'over' && m.gs !== 'over') { RL.clear(); endPend = null; podEntries = null; }   // on quitte l'écran de fin : plus rien à rejouer
     if (m.gs === 'play' || m.gs === 'over') RL.push(m, performance.now());   // tampon du ralenti (après la reprise de `geo`, sans les `fx`)
     if (m.pspd) padSpd = m.pspd;                    // vitesse par tick (dépend du nombre de joueurs)
@@ -855,7 +862,7 @@ export default (function () {
   // 1) ciel du pourtour (repère du canvas) : dégradé, nébuleuses, étoiles fixes — + une couche d'étoiles qui défile
   let bgCv = null, starCv = null, bgKey = '';
   function ensureBg() {
-    const key = cv.width + '|' + W + '|' + H + '|' + TH.key + '|' + (A.contrast ? 1 : 0);
+    const key = cv.width + '|' + W + '|' + H + '|' + TH.key + '|' + borne + '|' + (A.contrast ? 1 : 0);
     if (bgCv && key === bgKey) return; bgKey = key;
     const pw = Math.min(cv.width, TEX_MAX), k = pw / W, rnd = rng(0x9e37 + W);
     bgCv = mkCanvas(pw, H * k); starCv = mkCanvas(pw, H * k);
@@ -890,7 +897,7 @@ export default (function () {
   let fieldCv = null, fglowCv = null, fshockCv = null, fieldKey = '', fbox = null;
   function ensureField(E, fit) {
     const x0 = fit.x0 != null ? fit.x0 : 0, y0 = fit.y0 != null ? fit.y0 : 0, bw = fit.bw != null ? fit.bw : W, bh = fit.bh != null ? fit.bh : H;
-    const key = cv.width + '|' + W + '|' + TH.key + '|' + (A.contrast ? 1 : 0) + '|' + E.length + '|' + fit.s.toFixed(3) + '|' + Math.round(x0) + '|' + Math.round(y0);
+    const key = cv.width + '|' + W + '|' + TH.key + '|' + borne + '|' + (A.contrast ? 1 : 0) + '|' + E.length + '|' + fit.s.toFixed(3) + '|' + Math.round(x0) + '|' + Math.round(y0);
     if (fieldCv && key === fieldKey) return; fieldKey = key;
     const m = 6, bx = x0 - m, by = y0 - m, fw = bw + m * 2, fh = bh + m * 2;
     let dpu = cv.width / W * fit.s; const big = Math.max(fw, fh) * dpu; if (big > TEX_MAX) dpu *= TEX_MAX / big;
@@ -902,6 +909,8 @@ export default (function () {
     const hz = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.7); hz.addColorStop(0, rgba(TH.A, TH.add ? 0.08 : 0.06)); hz.addColorStop(1, rgba(TH.A, 0));   // lueur centrale (soleil couché dans le sol)
     g.fillStyle = hz; g.fillRect(bx, by, fw, fh);
     for (let i = 0; i < 1800; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.05)'; g.fillRect(bx + rnd() * fw, by + rnd() * fh, 1.2, 1.2); }   // grain
+    const OB = { cx, cy, u, rnd, bx, by, fw, fh };
+    if (TH.motif && !A.contrast) { g.save(); TH.motif(g, OB); g.restore(); }   // dessin de la borne (rides, rayons, constellations)
     const gridA = A.contrast ? 0.6 : 1;                                  // contraste renforcé : décor plus discret, le jeu ressort
     const lines = (step, off) => { g.beginPath(); for (let x = cx + off - Math.ceil((cx - bx) / step) * step; x <= bx + fw; x += step) { g.moveTo(x, by); g.lineTo(x, by + fh); } for (let y = cy + off - Math.ceil((cy - by) / step) * step; y <= by + fh; y += step) { g.moveTo(bx, y); g.lineTo(bx + fw, y); } };
     g.globalAlpha = gridA; g.strokeStyle = TH.minor; g.lineWidth = 1; lines(25 * u, 0); g.stroke();
@@ -909,7 +918,9 @@ export default (function () {
     g.strokeStyle = TH.major; g.lineWidth = 1.4; lines(100 * u, 0); g.stroke(); g.shadowBlur = 0;
     g.setLineDash([4, 7]); g.strokeStyle = TH.spoke; g.lineWidth = 1; g.beginPath();   // rayons du centre vers chaque sommet
     for (const e of E) { g.moveTo(cx, cy); g.lineTo(e.ax, e.ay); } g.stroke(); g.setLineDash(NO_DASH);
-    const emb = (gg, a) => {                                             // emblème central : cibles concentriques, graduations
+    const emb = (gg, a) => {
+      if (TH.embleme) { TH.embleme(gg, OB, a); return; }                 // emblème propre à la borne
+                                                  // emblème central : cibles concentriques, graduations
       gg.lineWidth = 1.5; gg.strokeStyle = rgba(TH.A, 0.34 * a); gg.beginPath(); gg.arc(cx, cy, 46 * u, 0, Math.PI * 2); gg.stroke();
       gg.strokeStyle = rgba(TH.B, 0.26 * a); gg.beginPath(); gg.arc(cx, cy, 28 * u, 0, Math.PI * 2); gg.stroke();
       gg.beginPath(); for (let i = 0; i < 24; i++) { const t = i / 24 * Math.PI * 2, r1 = (i % 6 ? 50 : 54) * u; gg.moveTo(cx + Math.cos(t) * 47.5 * u, cy + Math.sin(t) * 47.5 * u); gg.lineTo(cx + Math.cos(t) * r1, cy + Math.sin(t) * r1); }
@@ -1083,6 +1094,7 @@ export default (function () {
     ctx.save(); polyPath(E); ctx.clip();
     ctx.drawImage(fieldCv, fbox.x, fbox.y, fbox.w, fbox.h);
     const gs = snap.gs;
+    if (!A.reduceFx && TH.vie) { ctx.save(); TH.vie(ctx, now / 1000, { cx: W / 2, cy: H / 2, u: W / 500, box: fbox }); ctx.restore(); ctx.globalAlpha = 1; }   // poissons, ampoules, radar
     if (!A.reduceFx) {                                                   // la grille pulse sur la musique (plus fort en jeu)
       const b = beat(now), a = (gs === 'play' ? 0.1 + 0.5 * b : 0.08 + 0.14 * b) * (A.music ? 1 : 0.45) * (A.contrast ? 0.6 : 1);
       ctx.globalCompositeOperation = ADD(); ctx.globalAlpha = TH.add ? a : a * 0.6; ctx.drawImage(fglowCv, fbox.x, fbox.y, fbox.w, fbox.h);
@@ -1477,6 +1489,7 @@ export default (function () {
     const txt = n > 0 ? String(n) : 'GO!', size = n > 0 ? 92 : 58;
     neonText(txt, 0, 4, size, n > 0 ? TH.A : TH.B, chromeGrad(4, size));
     ctx.restore();
+    if (TH.nom) neonText(TH.nom.toUpperCase(), 250, cy - 104, 15, TH.A, '#ffffff');   // la borne de la manche
     const sub = n > 0 ? 'PRÊT ?' : 'C\'EST PARTI !';
     ctx.globalAlpha = 1; neonText(sub, 250, cy + 104, 15, TH.B, TH.add ? '#ffffff' : TH.B);
     if (n > 0) { ctx.font = rd(12, 9, 1, 500) + 'px system-ui,sans-serif'; ctx.fillStyle = rgba(TH.txt, 0.6); ctx.fillText('▲ ▼  pour placer ta raquette', 250, cy + 126); }
