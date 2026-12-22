@@ -609,14 +609,20 @@ export default (function () {
     const key = seat + '|' + r.toFixed(1) + '|' + col;
     if (bodyCache[key]) return bodyCache[key];
     if (++bodyN > 120) { bodyCache = {}; bodyN = 0; }   // le rayon « lourd » varie : on borne le cache
-    const base = mix(SKIN, hexRgb(col), 0.2), gr = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r * 1.05);
+    const base = mix(SKIN, hexRgb(col), 0.07), gr = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r * 1.05);
     gr.addColorStop(0, rgbStr(mix(base, [255, 240, 225], 0.35))); gr.addColorStop(0.65, rgbStr(base)); gr.addColorStop(1, rgbStr(mix(base, [90, 50, 30], 0.35)));
-    return (bodyCache[key] = { grad: gr, skin: rgbStr(base), dark: rgbStr(mix(base, [80, 40, 25], 0.4)), belt: col, beltDk: rgbStr(mix(hexRgb(col), [0, 0, 0], 0.35)) });
+    return (bodyCache[key] = { grad: gr, skin: rgbStr(base), dark: rgbStr(mix(base, [80, 40, 25], 0.4)), nuit: rgbStr(mix(base, [70, 30, 18], 0.68)), belt: col, beltDk: rgbStr(mix(hexRgb(col), [0, 0, 0], 0.35)) });
   }
   function etoile(x, y, s) {                             // étoile à 5 branches (pas de Path2D : vieux iOS)
     ctx.beginPath();
     for (let i = 0; i < 10; i++) { const u = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? s * 0.45 : s; ctx.lineTo(x + Math.cos(u) * rr, y + Math.sin(u) * rr); }
     ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  // phase de marche d'un lutteur, déduite de la distance parcourue à l'écran (aucune donnée serveur)
+  const MARCHE = [];
+  function marcheDe(seat, x, y, r) {
+    const m = MARCHE[seat] || (MARCHE[seat] = { x, y, d: 0 }), d = Math.hypot(x - m.x, y - m.y); m.x = x; m.y = y;
+    if (d < r) m.d += d; return A.reduceFx ? 0.6 : m.d / (r * 0.42);
   }
   // o : { scale, spin, alpha, dashing, brace, heavy, lvl, grip, boost, tired, slip, stun, me, shadow, name }
   function drawRikishi(seat, x, y, a, r, o, now) {
@@ -642,30 +648,52 @@ export default (function () {
       ctx.beginPath(); ctx.arc(0, 0, r + 6, t, t + 0.7); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, r + 6, t + Math.PI, t + Math.PI + 0.4); ctx.stroke();
       ctx.restore();
     }
-    // corps (repère non tourné : la lumière vient toujours du haut-gauche)
-    ctx.fillStyle = B.grad; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-    ctx.rotate(a + (o.spin || 0));
-    // mawashi : large ceinture à la couleur du siège, motif du siège par-dessus
-    ctx.lineWidth = r * 0.32; ctx.strokeStyle = B.belt; ctx.beginPath(); ctx.arc(0, 0, r * 0.84, 0, Math.PI * 2); ctx.stroke();
-    const pat = seatPattern(ctx, seat, { size: Math.max(6, r * 0.5), ink: 'rgba(255,255,255,0.4)', res: Math.round(cv.width / (AR + 2 * TR) * 100) / 100 });   // res = px appareil par unité monde : motif net sur Retina (stable tant que la taille ne change pas)
-    if (pat) { ctx.strokeStyle = pat; ctx.stroke(); }
-    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = B.beltDk; ctx.fillRect(-r * 1.02, -r * 0.2, r * 0.3, r * 0.4);                                // nœud dans le dos
-    ctx.strokeStyle = B.beltDk; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.beginPath();                       // sagari (franges devant)
-    for (let k = -2; k <= 2; k++) { ctx.moveTo(r * 0.92, k * r * 0.13); ctx.lineTo(r * 1.1, k * r * 0.15); }
-    ctx.stroke();
-    // bras : en charge, tendus vers l'avant (tsuppari) ; sinon repliés sur les flancs
-    const hx = o.dashing ? r * 1.06 : r * 0.58, hy = o.dashing ? r * 0.42 : r * 0.6;
-    ctx.strokeStyle = B.skin; ctx.lineWidth = r * 0.3; ctx.beginPath(); ctx.moveTo(-r * 0.05, -r * 0.5); ctx.lineTo(hx, -hy); ctx.moveTo(-r * 0.05, r * 0.5); ctx.lineTo(hx, hy); ctx.stroke();
-    ctx.fillStyle = B.skin; ctx.strokeStyle = B.dark; ctx.lineWidth = 1;
-    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(hx, s * hy, r * 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-    // tête, cheveux, chonmage pointé dans le sens de l'orientation
-    ctx.fillStyle = B.skin; ctx.beginPath(); ctx.arc(r * 0.06, 0, r * 0.36, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = K.ink; ctx.beginPath(); ctx.arc(r * 0.02, 0, r * 0.3, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); oval(ctx, r * 0.3, 0, r * 0.19, r * 0.1); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.beginPath(); oval(ctx, r * 0.3, -r * 0.03, r * 0.1, r * 0.035); ctx.fill();   // lustre de l'huile (bintsuke)
-    ctx.strokeStyle = K.washi; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(r * 0.16, -r * 0.07); ctx.lineTo(r * 0.16, r * 0.07); ctx.stroke();
-    ctx.rotate(-(a + (o.spin || 0)));
+    // un vrai rikishi vu de dessus : pieds qui glissent (suri-ashi), hanches ceintes du mawashi, dos massif, épaules, ventre, bras, chonmage
+    const th = a + (o.spin || 0), wk = marcheDe(seat, x, y, r), soft = !A.reduceFx, ca = Math.cos(th), sa = Math.sin(th), res = Math.round(cv.width / (AR + 2 * TR) * 100) / 100;
+    const lux = (-0.62 * ca - 0.78 * sa) * r, luy = (0.62 * sa - 0.78 * ca) * r;   // direction de la lumière (haut-gauche de l'écran) dans le repère tourné
+    ctx.rotate(th); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const pas = o.brace ? 0 : Math.sin(wk) * 0.24, ec = o.brace ? 0.86 : 0.6;       // ancrage : pieds bien écartés
+    ctx.fillStyle = B.skin; ctx.strokeStyle = B.dark; ctx.lineWidth = Math.max(0.8, r * 0.05);
+    for (const sd of [-1, 1]) { ctx.beginPath(); oval(ctx, r * (0.28 + pas * sd), sd * r * ec, r * 0.34, r * 0.18); ctx.fill(); ctx.stroke(); }
+    ctx.beginPath(); for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) { const fx = r * (0.56 + pas * sd), fy = sd * r * ec + (k - 1) * r * 0.1; ctx.moveTo(fx, fy); ctx.lineTo(fx - r * 0.07, fy); } ctx.stroke();   // orteils
+    // hanches et mawashi (couleur du siège, motif du siège), plis de l'étoffe, gros nœud dans le dos
+    ctx.fillStyle = B.beltDk; ctx.beginPath(); oval(ctx, -r * 0.08, 0, r * 0.93, r * 1.0); ctx.fill();
+    ctx.fillStyle = B.belt; ctx.beginPath(); oval(ctx, -r * 0.07, 0, r * 0.87, r * 0.94); ctx.fill();
+    const pat = seatPattern(ctx, seat, { size: Math.max(6, r * 0.5), ink: 'rgba(255,255,255,0.4)', res });   // res = px appareil par unité monde : motif net sur Retina
+    if (pat) { ctx.fillStyle = pat; ctx.fill(); }
+    ctx.strokeStyle = 'rgba(0,0,0,0.24)'; ctx.lineWidth = Math.max(0.6, r * 0.035); ctx.beginPath(); oval(ctx, -r * 0.04, 0, r * 0.76, r * 0.83); ctx.stroke();
+    ctx.fillStyle = B.beltDk; ctx.beginPath(); ctx.moveTo(-r * 0.7, -r * 0.16); ctx.lineTo(-r * 1.12, -r * 0.3); ctx.lineTo(-r * 1.06, 0); ctx.lineTo(-r * 1.12, r * 0.3); ctx.lineTo(-r * 0.7, r * 0.16); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = B.belt; ctx.beginPath(); oval(ctx, -r * 0.78, 0, r * 0.16, r * 0.2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = B.beltDk; ctx.lineWidth = Math.max(1, r * 0.075); ctx.beginPath(); for (let k = -2; k <= 2; k++) { ctx.moveTo(r * 0.74, k * r * 0.13); ctx.lineTo(r * 0.94, k * r * 0.16); } ctx.stroke();   // sagari (franges devant)
+    // tronc : ventre en avant, dos large, gras des flancs, sillon de la colonne
+    ctx.fillStyle = B.skin; ctx.strokeStyle = B.dark; ctx.lineWidth = Math.max(0.8, r * 0.05);
+    ctx.beginPath(); oval(ctx, r * 0.36, 0, r * 0.44, r * 0.5); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); oval(ctx, r * 0.02, 0, r * 0.6, r * 0.76); ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.globalAlpha *= 0.2; ctx.fillStyle = B.dark; ctx.beginPath(); oval(ctx, r * 0.02 - lux * 0.14, -luy * 0.14, r * 0.5, r * 0.62); ctx.fill(); ctx.restore();
+    ctx.fillStyle = B.skin; ctx.beginPath(); oval(ctx, r * 0.02 + lux * 0.07, luy * 0.07, r * 0.5, r * 0.62); ctx.fill();
+    ctx.save(); ctx.globalAlpha *= 0.42; ctx.fillStyle = '#fff0e0'; ctx.beginPath(); oval(ctx, lux * 0.34, luy * 0.34, r * 0.2, r * 0.26); ctx.fill(); ctx.restore();
+    ctx.strokeStyle = 'rgba(90,45,25,0.3)'; ctx.lineWidth = Math.max(0.6, r * 0.045); ctx.beginPath(); ctx.moveTo(-r * 0.5, 0); ctx.lineTo(-r * 0.2, 0); for (const sd of [-1, 1]) { ctx.moveTo(-r * 0.36, sd * r * 0.2); ctx.quadraticCurveTo(-r * 0.2, sd * r * 0.42, r * 0.02, sd * r * 0.4); } ctx.stroke();   // omoplates
+    // bras : poussée alternée (tsuppari) en charge, mains au sol en ancrage, sinon garde souple qui balance avec la marche
+    for (const sd of [-1, 1]) {
+      const tp = o.dashing && soft ? Math.sin(now / 42) * sd * 0.14 : 0, bal = Math.sin(wk + (sd > 0 ? Math.PI : 0)) * 0.08;
+      const hx = r * (o.dashing ? 1.06 + tp : o.brace ? 0.8 : 0.84 + bal), hy = sd * r * (o.dashing ? 0.34 : o.brace ? 0.84 : 0.4), ex = r * (o.dashing ? 0.56 + tp * 0.5 : 0.5), ey = sd * r * (o.dashing ? 0.62 : 0.98), sx = r * 0.06, sy = sd * r * 0.66;
+      for (const [w, c] of [[0.37, B.nuit], [0.27, B.skin]]) { ctx.strokeStyle = c; ctx.lineWidth = r * w; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(ex, ey, hx, hy); ctx.stroke(); }
+      ctx.strokeStyle = B.belt; ctx.lineWidth = r * 0.29; ctx.lineCap = 'butt'; ctx.beginPath(); { const ux = hx - ex, uy = hy - ey, ul = Math.hypot(ux, uy) || 1; ctx.moveTo(hx - ux / ul * r * 0.26, hy - uy / ul * r * 0.26); ctx.lineTo(hx - ux / ul * r * 0.15, hy - uy / ul * r * 0.15); } ctx.stroke(); ctx.lineCap = 'round';   // bandage au poignet, couleur du siège
+      ctx.fillStyle = B.skin; ctx.strokeStyle = B.dark; ctx.lineWidth = Math.max(0.7, r * 0.045); ctx.beginPath(); ctx.arc(hx, hy, r * 0.17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); for (let k = -1; k <= 1; k++) { ctx.moveTo(hx + r * 0.08, hy + k * r * 0.075); ctx.lineTo(hx + r * 0.17, hy + k * r * 0.085); } ctx.stroke();
+      ctx.fillStyle = B.skin; ctx.beginPath(); ctx.arc(sx, sy, r * 0.21, 0, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.globalAlpha *= 0.35; ctx.fillStyle = '#fff0e0'; ctx.beginPath(); ctx.arc(sx + lux * 0.1, sy + luy * 0.1, r * 0.09, 0, Math.PI * 2); ctx.fill(); ctx.restore();   // épaule luisante
+    }
+    // tête : oreilles, nuque, chevelure huilée et chonmage replié vers l'avant
+    ctx.save(); ctx.globalAlpha *= 0.25; ctx.fillStyle = '#3a1c0c'; ctx.beginPath(); ctx.arc(r * 0.16 - lux * 0.09, -luy * 0.09, r * 0.34, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    ctx.fillStyle = B.skin; ctx.strokeStyle = B.dark; ctx.lineWidth = Math.max(0.7, r * 0.045);
+    for (const sd of [-1, 1]) { ctx.beginPath(); oval(ctx, r * 0.18, sd * r * 0.33, r * 0.08, r * 0.06); ctx.fill(); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(r * 0.2, 0, r * 0.32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = K.ink; ctx.beginPath(); ctx.arc(r * 0.13, 0, r * 0.29, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); oval(ctx, -r * 0.14, 0, r * 0.1, r * 0.16); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(r * 0.02, -r * 0.09); ctx.lineTo(r * 0.36, -r * 0.13); ctx.quadraticCurveTo(r * 0.5, 0, r * 0.36, r * 0.13); ctx.lineTo(r * 0.02, r * 0.09); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.26)'; ctx.lineWidth = Math.max(0.6, r * 0.04); ctx.beginPath(); ctx.moveTo(r * 0.12, -r * 0.05); ctx.lineTo(r * 0.36, -r * 0.06); ctx.moveTo(r * 0.02 + lux * 0.1, luy * 0.2); ctx.arc(r * 0.13, 0, r * 0.21, Math.atan2(luy, lux) - 0.5, Math.atan2(luy, lux) + 0.5); ctx.stroke();   // lustre de l'huile (bintsuke)
+    ctx.strokeStyle = K.washi; ctx.lineWidth = Math.max(1, r * 0.075); ctx.beginPath(); ctx.moveTo(r * 0.16, -r * 0.1); ctx.lineTo(r * 0.16, r * 0.1); ctx.stroke();   // cordon de papier
+    ctx.rotate(-th);
     // contours : ancrage = contour épais d'encre ; lourd = liseré d'or ; contraste élevé = blanc net
     if (o.brace) { ctx.strokeStyle = K.ink; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(0, 0, r + 0.5, 0, Math.PI * 2); ctx.stroke(); }
     else if (o.heavy) { ctx.strokeStyle = 'rgba(224,178,60,0.9)'; ctx.lineWidth = 1.4 + 0.5 * (o.lvl || 1); ctx.beginPath(); ctx.arc(0, 0, r + 1, 0, Math.PI * 2); ctx.stroke(); }
