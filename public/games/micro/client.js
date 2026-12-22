@@ -20,6 +20,7 @@ function demanderCircuit(id, pret) {
   if (pret) enRoute[id].then(() => { if (circuitCharge(id)) pret(); });
 }
 import { peindreCircuit, mobileDessin, couleurHors, couleurTraces, trackPath, hexRgb, rgbStr, mix, rng, oval, rr } from './rendu.js';   // dessin des circuits
+import { dessinerCarrosserie, MODELES, ROUES } from './voitures.js';   // dix modèles de voitures-jouets, un par siège
 import { createMusic } from '../../music.js';
 import { creerSfx } from '../../sfx.js';
 import { SONS, SALLE, NIVEAU, MOTEUR } from './sons.js';
@@ -76,7 +77,6 @@ const ITEM = [{ e: '⚡', n: 'Turbo', c: '#ffd23a' }, { e: '🚀', n: 'Triple tu
   { e: '🪝', n: 'Grappin', c: '#c8a070' }, { e: '👻', n: 'Fantôme', c: '#e0e6ff' }, { e: '🦑', n: 'Encre de seiche', c: '#8a6cff' }, { e: '🪀', n: 'Ressort', c: '#ffd23a' }];
 const itemAt = k => (k | 0) === k && k >= 0 && k < ITEM.length ? ITEM[k] : null;
 const SENS_NAME = { normal: '➡️ Sens normal', inverse: '↩️ Sens inverse', hasard: '🎲 Sens au hasard' };
-const CAR_NAMES = ['proto', 'mini', 'pickup', 'formule', 'fourgon'];
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 const fin = v => typeof v === 'number' && isFinite(v);
@@ -121,7 +121,7 @@ export default (function () {
   const colSeat = s => { if (!seatOk(s) || !snap) return '#fff'; const p = snap.players[s]; return teamMode && p ? TEAMCC[p.team % TEAMCC.length] : CC[s % CC.length]; };
   const winTeam = m => (m && typeof m.winner === 'number' && m.winner >= 0) ? m.winner : -1;
   const nameOf = s => { const p = snap && seatOk(s) && snap.players[s]; return p ? (p.name || ('P' + (s + 1))) : '?'; };
-  function applyColors() { CC = PAL[A.palette] || PAL.normal; TEAMCC = TEAMPAL[A.palette] || TEAMPAL.normal; carCache = {}; podSrc = null; decorKey = ''; if (A.reduceFx) LUM.vider(); }
+  function applyColors() { CC = PAL[A.palette] || PAL.normal; TEAMCC = TEAMPAL[A.palette] || TEAMPAL.normal; carCache = {}; carSpr = {}; carSprN = 0; podSrc = null; decorKey = ''; if (A.reduceFx) LUM.vider(); }
 
   function resizeCanvas() {
     const dpr = window.devicePixelRatio || 1;
@@ -753,48 +753,35 @@ export default (function () {
     const b = hexRgb(col);
     return (carCache[key] = { base: col, dark: rgbStr(mix(b, [10, 8, 16], 0.5)), light: rgbStr(mix(b, [255, 255, 255], 0.45)), glass: 'rgba(20,30,48,0.92)', trim: rgbStr(mix(b, [20, 20, 24], 0.72)) });
   }
-  function roue(g, x, y, ang, w, h) { g.save(); g.translate(x, y); g.rotate(ang); g.fillStyle = '#16161c'; g.fillRect(-w / 2, -h / 2, w, h); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(-w / 2, -h / 2, w, 1.4); g.restore(); }
+  function roue(g, x, y, ang, w, h) { g.save(); g.translate(x, y); g.rotate(ang); g.fillStyle = '#14141a'; g.fillRect(-w / 2, -h / 2, w, h); g.fillStyle = 'rgba(255,255,255,0.2)'; g.fillRect(-w / 2, -h / 2, w, 1.2); g.fillStyle = '#8c93a1'; g.fillRect(-w * 0.18, -h * 0.22, w * 0.36, h * 0.44); g.restore(); }
   // o : st (braquage -1..1), scale, alpha, ghost, me, brake, lights (0..1), boost, flag (arrivé), noShadow
+  // carrosserie cuite (voitures.js) : un sprite par siège, couleur et palier de résolution
+  let carSpr = {}, carSprN = 0;
+  function carSprite(seat, pxu) {
+    const q = pxu <= 1.5 ? 1.5 : pxu <= 2.5 ? 2.5 : pxu <= 4 ? 4 : pxu <= 6 ? 6 : 8, col = colSeat(seat), key = seat + '|' + col + '|' + q + '|' + (A.contrast ? 1 : 0);
+    let c = carSpr[key]; if (c) return c;
+    if (++carSprN > 60) { carSpr = {}; carSprN = 1; }
+    c = document.createElement('canvas'); c.width = Math.ceil((CAR_L + 10) * q); c.height = Math.ceil((CAR_W + 10) * q);
+    const g = c.getContext('2d'); g.setTransform(q, 0, 0, q, c.width / 2, c.height / 2);
+    dessinerCarrosserie(g, seat % MODELES.length, col, { L: CAR_L, W: CAR_W, contraste: !!A.contrast });
+    c.lw = c.width / q; c.lh = c.height / q; return (carSpr[key] = c);
+  }
   function drawCar(g, seat, x, y, a, o, now) {
-    const L = CAR_L, W = CAR_W, kind = seat % 5, Cc = carColors(seat), s = o.scale || 1;
-    g.save(); g.translate(x, y); g.rotate(a); if (s !== 1) g.scale(s, s);
-    if (o.alpha != null) g.globalAlpha = o.alpha;
-    if (!o.noShadow) { g.fillStyle = 'rgba(0,0,0,0.32)'; g.beginPath(); rr(g, -L / 2 + 2, -W / 2 + 3, L, W, 6); g.fill(); }
-    const st = (o.st || 0) * 0.42, ww = kind === 3 ? 8 : 7, wh = kind === 3 ? 5 : 4.2, wy = W / 2 - (kind === 3 ? 0 : 1);
-    roue(g, L * 0.3, -wy, st, ww, wh); roue(g, L * 0.3, wy, st, ww, wh); roue(g, -L * 0.3, -wy, 0, ww, wh); roue(g, -L * 0.3, wy, 0, ww, wh);
-    g.lineJoin = 'round';
-    if (kind === 0) {                                     // proto : long nez, aileron
-      g.fillStyle = Cc.base; g.beginPath(); g.moveTo(L / 2, -W * 0.28); g.quadraticCurveTo(L / 2 + 2, 0, L / 2, W * 0.28); g.lineTo(-L / 2 + 3, W / 2 - 1); g.lineTo(-L / 2 + 3, -W / 2 + 1); g.closePath(); g.fill();
-      g.fillStyle = Cc.glass; g.beginPath(); rr(g, -4, -W * 0.3, 12, W * 0.6, 4); g.fill();
-      g.fillStyle = Cc.trim; g.fillRect(-L / 2, -W / 2 - 1, 5, W + 2);
-    } else if (kind === 1) {                              // mini : courte et ronde, toit clair
-      g.fillStyle = Cc.base; g.beginPath(); rr(g, -L / 2 + 3, -W / 2, L - 6, W, 7); g.fill();
-      g.fillStyle = Cc.glass; g.beginPath(); rr(g, 4, -W * 0.36, 5, W * 0.72, 2); g.fill(); g.beginPath(); rr(g, -10, -W * 0.34, 4, W * 0.68, 2); g.fill();
-      g.fillStyle = Cc.light; g.beginPath(); rr(g, -6, -W * 0.32, 10, W * 0.64, 3); g.fill();
-    } else if (kind === 2) {                              // pick-up : cabine + benne
-      g.fillStyle = Cc.base; g.beginPath(); rr(g, -L / 2 + 1, -W / 2, L - 2, W, 3); g.fill();
-      g.fillStyle = Cc.trim; g.beginPath(); rr(g, -L / 2 + 3, -W / 2 + 2.5, L * 0.48, W - 5, 2); g.fill();
-      g.fillStyle = Cc.glass; g.beginPath(); rr(g, 3, -W * 0.36, 9, W * 0.72, 2.5); g.fill();
-      g.strokeStyle = Cc.light; g.lineWidth = 1.6; g.beginPath(); g.moveTo(1, -W / 2 + 2); g.lineTo(1, W / 2 - 2); g.stroke();
-    } else if (kind === 3) {                              // formule : roues à l'air, ailerons, casque
-      g.fillStyle = Cc.trim; g.fillRect(L / 2 - 4, -W / 2 - 1, 4, W + 2); g.fillRect(-L / 2, -W / 2 + 1, 4, W - 2);
-      g.fillStyle = Cc.base; g.beginPath(); g.moveTo(L / 2 - 1, -2.5); g.lineTo(L / 2 - 1, 2.5); g.lineTo(-L / 2 + 6, W * 0.3); g.lineTo(-L / 2 + 6, -W * 0.3); g.closePath(); g.fill();
-      g.beginPath(); rr(g, -9, -W * 0.38, 14, W * 0.76, 4); g.fill();
-      g.fillStyle = Cc.light; g.beginPath(); g.arc(-3, 0, 3.6, 0, Math.PI * 2); g.fill(); g.fillStyle = Cc.glass; g.beginPath(); g.arc(-2, 0, 2, 0, Math.PI * 2); g.fill();
-    } else {                                              // fourgon : carré, galerie de toit
-      g.fillStyle = Cc.base; g.beginPath(); rr(g, -L / 2, -W / 2, L, W, 3.5); g.fill();
-      g.fillStyle = Cc.glass; g.beginPath(); rr(g, L / 2 - 8, -W * 0.38, 5, W * 0.76, 2); g.fill();
-      g.strokeStyle = Cc.dark; g.lineWidth = 1.2; g.beginPath(); for (let k = -10; k <= 6; k += 4) { g.moveTo(k, -W * 0.34); g.lineTo(k, W * 0.34); } g.stroke();
+    const L = CAR_L, W = CAR_W, kind = seat % MODELES.length, Cc = carColors(seat), s = o.scale || 1, R = ROUES[kind];
+    g.save(); if (o.alpha != null) g.globalAlpha = o.alpha;
+    if (!o.noShadow) { g.save(); g.translate(x + 2.6, y + 3.8); g.rotate(a); if (s !== 1) g.scale(s, s); g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); rr(g, -L / 2 - 0.5, -W / 2 - 0.5, L + 1, W + 1, 6); g.fill(); g.restore(); }   // ombre du même côté pour tout le monde, quel que soit le cap
+    g.translate(x, y); g.rotate(a); if (s !== 1) g.scale(s, s);
+    const st = (o.st || 0) * 0.42, wy = W / 2 - R[2];
+    roue(g, L * R[0], -wy, st, R[3], R[4]); roue(g, L * R[0], wy, st, R[3], R[4]); roue(g, L * R[1], -wy, 0, R[3], R[4]); roue(g, L * R[1], wy, 0, R[3], R[4]);
+    const spr = carSprite(seat, (o.pxu || cv.width / cam.w) * s); g.drawImage(spr, -spr.lw / 2, -spr.lh / 2, spr.lw, spr.lh);
+    if (A.contrast || A.palette !== 'normal') {           // aides visuelles : bandes au motif du siège (identification sans les couleurs)
+      const pat = seatPattern(g, seat, { size: 6, ink: 'rgba(255,255,255,0.6)', res: Math.max(1, Math.round(cv.width / cam.w * 100) / 100) });
+      if (pat) { g.fillStyle = Cc.dark; g.fillRect(-L / 2 + 6, -W / 2 + 1, L - 12, 3.4); g.fillRect(-L / 2 + 6, W / 2 - 4.4, L - 12, 3.4); g.fillStyle = pat; g.fillRect(-L / 2 + 6, -W / 2 + 1, L - 12, 3.4); g.fillRect(-L / 2 + 6, W / 2 - 4.4, L - 12, 3.4); }
     }
-    // bande au motif du siège (identification sans les couleurs) + numéro sur le toit
-    const pat = seatPattern(g, seat, { size: 6, ink: 'rgba(255,255,255,0.5)', res: Math.max(1, Math.round(cv.width / cam.w * 100) / 100) });
-    g.fillStyle = Cc.light; g.globalAlpha = (o.alpha != null ? o.alpha : 1) * 0.55; g.fillRect(-L / 2 + 6, -1.8, L - 12, 3.6); g.globalAlpha = o.alpha != null ? o.alpha : 1;
-    if (pat) { g.fillStyle = pat; g.fillRect(-L / 2 + 6, -W / 2 + 1, L - 12, 3.2); g.fillRect(-L / 2 + 6, W / 2 - 4.2, L - 12, 3.2); }
-    g.strokeStyle = A.contrast ? '#ffffff' : Cc.dark; g.lineWidth = A.contrast ? 1.8 : 1; g.beginPath(); rr(g, -L / 2, -W / 2, L, W, 5); g.stroke();
-    // phares (avant) et feux stop (arrière)
-    g.fillStyle = o.lights > 0.2 ? '#fffbe0' : 'rgba(255,250,210,0.85)'; g.fillRect(L / 2 - 2.5, -W / 2 + 2, 2.2, 3); g.fillRect(L / 2 - 2.5, W / 2 - 5, 2.2, 3);
-    g.fillStyle = o.brake ? '#ff2a2a' : 'rgba(150,20,20,0.85)'; g.fillRect(-L / 2 + 0.5, -W / 2 + 2, 2, 3); g.fillRect(-L / 2 + 0.5, W / 2 - 5, 2, 3);
-    if (o.boost && !A.reduceFx) { const fl = 6 + 4 * Math.sin(now / 30 + seat); g.fillStyle = 'rgba(255,160,40,0.85)'; g.beginPath(); g.moveTo(-L / 2, -3); g.lineTo(-L / 2 - fl, 0); g.lineTo(-L / 2, 3); g.closePath(); g.fill(); }
+    if (o.brake) { g.fillStyle = 'rgba(255,40,40,0.35)'; g.fillRect(-L / 2 - 3, -W / 2 + 1, 5, 5); g.fillRect(-L / 2 - 3, W / 2 - 6, 5, 5); g.fillStyle = '#ff3b3b'; g.fillRect(-L / 2 - 0.4, -W / 2 + 2, 2.2, 3.4); g.fillRect(-L / 2 - 0.4, W / 2 - 5.4, 2.2, 3.4); }   // feux stop
+    if (o.boost && !A.reduceFx) {                          // deux flammes d'échappement : orange, cœur clair
+      for (const sd of [-1, 1]) { const fl = 8 + 5 * Math.sin(now / 28 + seat + sd), y0 = sd * W * 0.24; for (const [k, c] of [[1, 'rgba(255,130,30,0.85)'], [0.55, 'rgba(255,240,170,0.95)']]) { g.fillStyle = c; g.beginPath(); g.moveTo(-L / 2, y0 - 2.6 * k); g.quadraticCurveTo(-L / 2 - fl * k * 0.6, y0 - 2.2 * k, -L / 2 - fl * k, y0); g.quadraticCurveTo(-L / 2 - fl * k * 0.6, y0 + 2.2 * k, -L / 2, y0 + 2.6 * k); g.closePath(); g.fill(); } }
+    }
     g.restore();
     if (o.me && !o.ghost) { g.save(); g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.globalAlpha = A.reduceFx ? 0.8 : 0.45 + 0.4 * Math.sin(now / 200); g.beginPath(); g.arc(x, y, L * 0.75 * s, 0, Math.PI * 2); g.stroke(); g.restore(); }
     if (o.flag) {                                         // arrivé : petit drapeau à damier au-dessus
@@ -843,7 +830,7 @@ export default (function () {
       entries: list, A, W: HUDW, t0: overT0, nul: winTeam(snap) < 0,
       title: snap.match && snap.match.f ? 'VICTOIRE DU MATCH' : '',
       theme: { step: '#2a2f52', edge: K.yel, text: K.cream, glow: K.yel },
-      drawPiece(c, e, x, y, size, rank) { const sc = size / (CAR_L * 1.15); drawCar(c, e.seat, x, y, -Math.PI / 2 + (rank === 1 && !A.reduceFx ? 0.12 * Math.sin(now / 420) : 0), { scale: sc, noShadow: true }, now); },
+      drawPiece(c, e, x, y, size, rank) { const sc = size / (CAR_L * 1.15); drawCar(c, e.seat, x, y, -Math.PI / 2 + (rank === 1 && !A.reduceFx ? 0.12 * Math.sin(now / 420) : 0), { scale: sc, noShadow: true, pxu: cv.width / HUDW }, now); },
     });
   }
 
@@ -905,6 +892,7 @@ export default (function () {
         const p = ps[i], v = pv[i];
         if (lights > 0.15 && !A.reduceFx && !(v.fa > 0)) { const c = Math.cos(v.a), s = Math.sin(v.a); lumiere(ctx, v.x + c * 60, v.y + s * 60, 62, '#fff4c8', 0.35 * lights); }
         if (!A.reduceFx && !rf && snap.gs === 'play' && !(v.fa > 0)) particulesSol(p, v, kdt, now);
+        if (!A.reduceFx && !rf && snap.gs === 'countdown' && Math.random() < 0.1 * kdt) { const c = Math.cos(v.a), s = Math.sin(v.a); puffs.push({ x: v.x - c * CAR_L * 0.55, y: v.y - s * CAR_L * 0.55, vx: -c * 0.7 + (Math.random() - 0.5) * 0.3, vy: -s * 0.7 + (Math.random() - 0.5) * 0.3, born: now, life: 620, r0: 2 + Math.random() * 2, col: '225,225,232' }); }   // les moteurs chauffent
         if (v.fa > 0) { voitureQuiTombe(p, v, now); continue; }
         const ghost = !!p.gh, blink = ghost && !A.reduceFx ? 0.35 + 0.3 * Math.sin(now / 60) : 1;
         const saut = p.ju > 0 ? Math.sin(Math.PI * Math.min(1, p.ju)) : 0;   // ressort : la voiture monte puis redescend
@@ -925,6 +913,7 @@ export default (function () {
         for (const i of order) { const v = pv[i]; if (v.fa > 0) continue; drawSeatChip(ctx, v.x, v.y - CAR_L * 0.9 - cs * 0.3, i, colSeat(i), cs); }
       }
     }
+    portique(now);
     // éliminés (Élimination) : la voiture s'envole et s'efface
     for (let i = flyers.length - 1; i >= 0; i--) { const f = flyers[i], t = (now - f.born) / 800; if (t >= 1) { flyers.splice(i, 1); continue; } drawCar(ctx, f.seat, f.x, f.y, f.a + t * 5, { scale: 1 + t, alpha: 1 - t, noShadow: true }, now); }
     for (let i = 0; i < VPJ.length; i++) boule(ctx, VPJ[i][0], VPJ[i][1], now, i);   // boules de papier : au-dessus des voitures
@@ -958,6 +947,22 @@ export default (function () {
     // moteur : seulement en course, pour MA voiture
     const actif = !rf && snap && (snap.gs === 'play' || snap.gs === 'countdown') && me && me.playing && me.alive && !(me.fa > 0);
     moteur(me ? me.sp : 0, me ? me.th : 0, me ? me.dr : 0, !!actif);
+  }
+  // portique de départ : deux pylônes rayés, une poutre à damier et ses ampoules au-dessus de la ligne, fanions qui claquent
+  function portique(now) {
+    if (C.id === 'piste') return;                        // le circuit-jouet a déjà le sien, cuit dans le décor
+    const w = C.W + 9, a = Math.atan2(C.ty[0], C.tx[0]), soft = !A.reduceFx, vert = snap && snap.gs === 'play' && now - goT0 < 2600;
+    ctx.save(); ctx.translate(C.sx[0] + C.tx[0] * 26, C.sy[0] + C.ty[0] * 26); ctx.rotate(a);
+    ctx.save(); ctx.rotate(-a); ctx.translate(7, 11); ctx.rotate(a); ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(-4.5, -w, 9, w * 2); ctx.restore();   // ombre portée au sol (la poutre est en hauteur)
+    ctx.fillStyle = '#7d1712'; ctx.fillRect(-8, -w, 16, w * 2); ctx.fillStyle = '#e8322a'; ctx.fillRect(-6.6, -w, 13.2, w * 2); ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(-6.6, -w, 1.8, w * 2);
+    ctx.save(); ctx.rotate(Math.PI / 2); ctx.fillStyle = '#fff6e0'; ctx.font = '11px ' + DISP; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; for (const x of [-w * 0.5, w * 0.5]) ctx.fillText('DÉPART', x, 0.6); for (let k = 0; k < 8; k++) { ctx.fillStyle = (k + (k >> 1)) % 2 ? '#15151c' : '#ffffff'; ctx.fillRect(-10 + (k % 4) * 5, k < 4 ? -5 : 0, 5, 5); } ctx.restore();
+    for (let k = 0; k <= 10; k++) { const y = -w + 4 + k * (w * 2 - 8) / 10, on = !soft || Math.floor(now / 160 + k) % 3 !== 0; ctx.fillStyle = vert ? '#5dff7a' : on ? '#ffd75a' : '#8a6a20'; ctx.beginPath(); ctx.arc(8.6, y, 1.9, 0, Math.PI * 2); ctx.arc(-8.6, y, 1.9, 0, Math.PI * 2); ctx.fill(); }
+    for (const sd of [-1, 1]) {                           // pylônes et fanions
+      ctx.save(); ctx.translate(0, sd * w); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(3, 4, 10, 0, Math.PI * 2); ctx.fill();
+      for (const [r, c] of [[10, '#c22a22'], [7.4, '#ffffff'], [4.8, '#e8322a'], [2.2, '#ffd75a']]) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); }
+      const fl = soft ? Math.sin(now / 170 + sd) * 3 : 1; ctx.fillStyle = sd > 0 ? K.blue : K.yel; ctx.beginPath(); ctx.moveTo(-1, sd * 3); ctx.quadraticCurveTo(-12, sd * 8 + fl, -24, sd * 5 - fl); ctx.lineTo(-22, sd * 15 - fl); ctx.quadraticCurveTo(-11, sd * 17 + fl, -1, sd * 12); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.9; ctx.stroke(); ctx.restore();
+    }
+    ctx.restore();
   }
   function blit(src, q, vx0, vy0, vw) {                  // ne copie que la partie visible (Safari refuse un rectangle source hors image)
     if (!src || !src.width) return;
@@ -1187,7 +1192,7 @@ export default (function () {
     A = ctx0.a11y; send = ctx0.send; root = ctx0.root;
     if (ctx0.togglePanel) togglePanel = ctx0.togglePanel; if (ctx0.closePanels) closePanels = ctx0.closePanels;
     cv = $('mmc'); ctx = cv.getContext('2d'); hud = $('mmHud'); endEl = $('mmEnd');
-    carCache = {}; decorKey = ''; miniKey = ''; skidKey = ''; cam.init = false; lobbyT0 = performance.now();
+    carCache = {}; carSpr = {}; carSprN = 0; decorKey = ''; miniKey = ''; skidKey = ''; cam.init = false; lobbyT0 = performance.now();
     const wrap = cv.parentElement;
     initGameMsg(wrap && wrap.classList.contains('canvas-wrap') ? wrap : null);
     hud.innerHTML = '';
