@@ -54,7 +54,7 @@ const PAL = { normal: ['#4a9ee0', '#e06240', '#2aaf7a', '#cc9010', '#9b6cf0', '#
 const TEAMPAL = { normal: ['#4a9ee0', '#e06240', '#2aaf7a', '#cc9010', '#9b6cf0'], cb: ['#0072B2', '#E69F00', '#009E73', '#F0E442', '#CC79A7'] };
 const TEAM_LETTER = ['A', 'B', 'C', 'D', 'E'];
 const MODE_NAME = { ffa: 'Chacun pour soi', '2v2': '2 v 2', '2v2v2': '2 v 2 v 2', '3v3': '3 v 3', '4v4': '4 v 4', '2v2v2v2': '2 v 2 v 2 v 2', '3v3v3': '3 v 3 v 3', '5v5': '5 v 5', '2v2v2v2v2': '2 v 2 v 2 v 2 v 2' };
-const MAX_SEATS = 8;            // Tanks plafonne à 8 sièges (aligné sur le serveur) : nombre de cartes du HUD
+const MAX_SEATS = 10;           // aligné sur le serveur : nombre de cartes du HUD
 const GEN_NAMES = ['Symétrique', 'Aléatoire', '4 coins'];
 const TICK_HZ = 30;
 const MAX_SHELLS = 2, MINE_R = 30, EMP_R = BLK * 4, BARREL_DMG_R = BLK * 1.25;   // repères visuels calqués sur le serveur (lecture seule)
@@ -426,7 +426,7 @@ export default (function () {
     pauseFloat.textContent = m.gs === 'paused' ? '▶' : '⏸';
     if (botsBtn) { botsBtn.disabled = !idle; botsBtn.textContent = '🤖 Bots : ' + (m.botCount || 0); botsBtn.classList.toggle('on', (m.botCount || 0) > 0); }
     if (diffBtn) { diffBtn.disabled = !idle; diffBtn.textContent = '🎯 IA : ' + (DIFF_NAMES[m.botDiff] || 'Normale'); }
-    modeBtn.disabled = !(idle && (total === 4 || total === 6 || total === 8)); modeBtn.textContent = '⚔ ' + (MODE_NAME[m.mode] || m.mode); modeBtn.classList.toggle('on', teamMode);
+    modeBtn.disabled = !(idle && (total === 4 || total === 6 || total >= 8)); modeBtn.textContent = '⚔ ' + (MODE_NAME[m.mode] || m.mode); modeBtn.classList.toggle('on', teamMode);
     arenaBtn.disabled = !idle; arenaBtn.textContent = '🧱 ' + (GEN_NAMES[m.gen] || 'Arène');
     if (matchBtn) matchBtn.maj(m.match, m.gs);               // bouton « 🏆 Premier à N » partagé (remplace l'ancien objectif tkWin)
     ffBtn.disabled = !(idle && teamMode); ffBtn.textContent = '🤝 Tir allié : ' + (m.ff ? 'ON' : 'OFF'); ffBtn.classList.toggle('on', !!m.ff);

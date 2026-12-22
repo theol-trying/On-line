@@ -4,7 +4,7 @@ import { ARENA as ARENA0, TANK_R, SHELL_R, BLK, G as G0 } from '../../public/gam
 // leur taille relative), c'est le NOMBRE de blocs qui augmente. Le client reçoit `ag` et se recale.
 let G = G0, ARENA = ARENA0;
 function setGridT(n) {
-  G = G0 + 2 * Math.max(0, Math.min(2, Math.ceil((Math.min(8, n) - 4) / 2)));   // ≤4 j : 15 · 5-6 j : 17 · 7-8 j : 19 (impair = vrai centre)
+  G = G0 + 2 * Math.max(0, Math.min(3, Math.ceil((n - 4) / 2)));   // ≤4 j : 15 · 5-6 j : 17 · 7-8 j : 19 · 9-10 j : 21 (impair = vrai centre)
   ARENA = G * BLK;
 }
 import { board, pushHistory, save, markDirty, reset, bumpDaily } from '../../leaderboard.js';
@@ -15,7 +15,7 @@ import { dailyRng } from '../../dayseed.js';
 const GID = 'tank';
 // mode triche du game master (clé admin, réglage du menu ; posé par le hub, jamais par le jeu) — 05/11
 const triche = p => !!(p && p.member && p.member.triche);
-const MAX_SEATS = 8;          // Tanks plafonne à 8 : au-delà l'arène devient illisible même agrandie
+const MAX_SEATS = 10;         // 10 depuis le 22/12, comme tous les jeux (8 avant) : l'arène passe à 21 blocs
 const TICK_HZ = 30;
 const COUNTDOWN_TICKS = 3 * TICK_HZ;
 const TANK_SPD = 2.4, REV = 0.6, ROT = 0.085, SPEED_MUL = 1.5;
@@ -43,19 +43,23 @@ const TKDIFF = [
 const WIN_TARGETS = [1, 3, 5];
 // Positions de départ calculées : 4 coins, puis milieux haut/bas, puis milieux gauche/droite.
 // L'ordre des 6 premières reproduit exactement l'ancien tableau en dur (aucun changement à ≤ 6 joueurs).
+// À 9 et 10 : deux départs par côté haut et bas, aux tiers, au lieu d'un au milieu (les écarts restent d'environ 6 blocs).
 function spawnsFor(n) {
   const a = 1, b = G - 2, mx = (G - 1) / 2 | 0, my = (G - 1) / 2 | 0;
+  if (n > 8) { const t = (b - a) / 3 | 0, t1 = a + t, t2 = b - t; return [[a, a], [b, b], [b, a], [a, b], [t1, a], [t2, b], [t2, a], [t1, b], [a, my], [b, my]].slice(0, n); }
   return [[a, a], [b, b], [b, a], [a, b], [mx, a], [mx, b], [a, my], [b, my]].slice(0, Math.max(2, n));
 }
 let SPAWNS = spawnsFor(MAX_SEATS);
 const TEAM_COUNT = { ffa: 0, '2v2': 2, '2v2v2': 3, '3v3': 2, '4v4': 2, '2v2v2v2': 4, '3v3v3': 3, '5v5': 2, '2v2v2v2v2': 5 };
 const numTeamsFor = (m, N) => (m === 'ffa' ? N : TEAM_COUNT[m]);
-// modes d'équipe proposés selon le nombre EXACT de participants (humains + bots) ; Tanks plafonne à 8
+// modes d'équipe proposés selon le nombre EXACT de participants (humains + bots)
 function validModes(N) {
   const v = ['ffa'];
   if (N === 4) v.push('2v2');
   if (N === 6) v.push('2v2v2', '3v3');
   if (N === 8) v.push('4v4', '2v2v2v2');
+  if (N === 9) v.push('3v3v3');
+  if (N === 10) v.push('5v5', '2v2v2v2v2');
   return v;
 }
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -823,4 +827,4 @@ export function createTank(room) {
   return { onJoin, onLeave, onRename, onMessage, onKick, tick: tick_, isIdle: editable };
 }
 
-export default { meta: { id: GID, name: 'Tanks', min: 2, max: 8, tickHz: TICK_HZ, desc: 'Combat de tanks — 2 à 8 · murs destructibles, power-ups, mines, FFA/équipes, manches' }, create: createTank };
+export default { meta: { id: GID, name: 'Tanks', min: 2, max: 10, tickHz: TICK_HZ, desc: 'Combat de tanks — 2 à 10 · murs destructibles, power-ups, mines, FFA/équipes, manches' }, create: createTank };

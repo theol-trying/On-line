@@ -521,8 +521,8 @@ cadences.pong = await jouer('pong', 4, { arene: { lire: s => s.aw + 'x' + s.ah, 
 await jouer('pong', 10, { arene: { lire: s => s.aw + 'x' + s.ah, valeur: '1020x1020' }, ratioRaquette: 0.25 });
 cadences.tron = await jouer('tron', 10, { arene: { lire: s => 'grille ' + s.gw, valeur: 'grille 92' } });
 cadences.snake = await jouer('snake', 10, { arene: { lire: s => 'grille ' + s.gw, valeur: 'grille 58' } });
-cadences.tank = await jouer('tank', 8, { arene: { lire: s => 'grille ' + s.ag, valeur: 'grille 19' } });
-cadences.bomb = await jouer('bomb', 8, { arene: { lire: s => 'grille ' + s.gw, valeur: 'grille 17' } });
+cadences.tank = await jouer('tank', 10, { arene: { lire: s => 'grille ' + s.ag, valeur: 'grille 21' } });
+cadences.bomb = await jouer('bomb', 10, { arene: { lire: s => 'grille ' + s.gw, valeur: 'grille 19' } });
 cadences.foot = await jouer('foot', 10, { arene: { lire: s => 'arène ' + s.ar + ' · ' + (s.geo && s.geo.e ? s.geo.e.length : 0) + ' côtés', valeur: 'arène 1123 · 10 côtés' } });   // un côté (une cage) par joueur
 cadences.sumo = await jouer('sumo', 10, { arene: { lire: s => 'arène ' + s.ar, valeur: 'arène 1080' } });   // k = 1.8 → 600 × 1.8
 // Micro : circuit tiré au sort par défaut (« hasard ») ; seul son identifiant voyage, le nombre de portes doit être celui de shared.js

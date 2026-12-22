@@ -57,7 +57,7 @@ const PAL = { normal: ['#4a9ee0', '#e06240', '#2aaf7a', '#cc9010', '#9b6cf0', '#
 const TEAMPAL = { normal: ['#4a9ee0', '#e06240', '#2aaf7a', '#cc9010', '#9b6cf0'], cb: ['#0072B2', '#E69F00', '#009E73', '#F0E442', '#CC79A7'] };
 const TEAM_LETTER = ['A', 'B', 'C', 'D', 'E'];
 const MODE_NAME = { ffa: 'Chacun pour soi', '2v2': '2 v 2', '2v2v2': '2 v 2 v 2', '3v3': '3 v 3', '4v4': '4 v 4', '2v2v2v2': '2 v 2 v 2 v 2', '3v3v3': '3 v 3 v 3', '5v5': '5 v 5', '2v2v2v2v2': '2 v 2 v 2 v 2 v 2' };
-const MAX_SEATS = 8;                                 // Bomberman plafonne à 8 sièges (cf. serveur)
+const MAX_SEATS = 10;                                // aligné sur le serveur
 const GEN_NAMES = ['Symétrique', 'Aléatoire', '4 coins'];
 // Retour de test : « les icônes ne sont pas forcément claires ». On DIT donc l'effet, pas le nom.
 // Libellés courts (lus en une fraction de seconde) : [icône, texte]. Source de vérité = le panneau
@@ -460,7 +460,7 @@ export default (function () {
     const total = m.connected + (m.botCount || 0);
     if (botsBtn) { botsBtn.disabled = !idle; botsBtn.textContent = '🤖 Bots : ' + (m.botCount || 0); botsBtn.classList.toggle('on', (m.botCount || 0) > 0); }
     if (diffBtn) { diffBtn.disabled = !idle; diffBtn.textContent = '🎯 IA : ' + (DIFF_NAMES[m.botDiff] || 'Normale'); }
-    modeBtn.disabled = !(idle && total >= 4 && total <= MAX_SEATS && total % 2 === 0);   // modes d'équipe : 4, 6 ou 8 participants
+    modeBtn.disabled = !(idle && (total === 4 || total === 6 || total >= 8));   // modes d'équipe : 4, 6, 8, 9 ou 10 participants
     modeBtn.textContent = '⚔ ' + (MODE_NAME[m.mode] || m.mode); modeBtn.classList.toggle('on', teamMode);
     genBtn.disabled = !idle; genBtn.textContent = '🧱 ' + (GEN_NAMES[m.gen] || 'Map');
     ffBtn.disabled = !(idle && teamMode); ffBtn.textContent = '🤝 Tir allié : ' + (m.ff ? 'ON' : 'OFF'); ffBtn.classList.toggle('on', !!m.ff);

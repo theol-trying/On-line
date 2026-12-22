@@ -1,11 +1,11 @@
-// Jeu BOMBERMAN v2 — équipes, bonus avancés, malus, mort subite, chaînage. 1 à 8 joueurs.
+// Jeu BOMBERMAN v2 — équipes, bonus avancés, malus, mort subite, chaînage. 1 à 10 joueurs.
 import { GW as GW0, GH as GH0, CELL } from '../../public/games/bomb/shared.js';   // CELL reste FIXE (la grille grandit en nombre de cases, pas en taille de case)
 // Grille dimensionnée au nombre de participants : la CELLULE garde sa taille (personnages et souffles
 // restent proportionnés), c'est le nombre de cases qui augmente. Dimensions IMPAIRES obligatoires :
 // le damier de piliers (x et y pairs) et les générateurs symétriques en dépendent.
 let GW = GW0, GH = GH0;
 function setGridB(n) {
-  const side = GW0 + 2 * Math.max(0, Math.min(2, Math.ceil((Math.min(8, n) - 4) / 2)));   // ≤4 j : 13 · 5-6 j : 15 · 7-8 j : 17
+  const side = GW0 + 2 * Math.max(0, Math.min(3, Math.ceil((n - 4) / 2)));   // ≤4 j : 13 · 5-6 j : 15 · 7-8 j : 17 · 9-10 j : 19
   if (side === GW) return;
   GW = side; GH = side;                           // le client dérive CELL et ARENA de gw/gh
   SD_SPIRAL = buildSpiral();                      // spirale de mort subite et anneau du mode revanche
@@ -19,7 +19,7 @@ import { dailyRng } from '../../dayseed.js';
 const GID = 'bomb';
 // mode triche du game master (clé admin, réglage du menu ; posé par le hub, jamais par le jeu) — 05/11
 const triche = p => !!(p && p.member && p.member.triche);
-const MAX_SEATS = 8;          // Bomberman plafonne à 8 : au-delà on meurt trop souvent sans avoir vu la bombe
+const MAX_SEATS = 10;         // 10 depuis le 22/12, comme tous les jeux (8 avant) : la grille passe à 19 cases
 const TICK_HZ = 30;
 const COUNTDOWN_TICKS = 3 * TICK_HZ;
 const PR = 13;
@@ -37,12 +37,14 @@ const BAD = ['reverse', 'slow', 'auto', 'skull'];
 const SKULL_KINDS = ['reverse', 'slow', 'auto'];   // affliction aléatoire infligée par le skull (contagieux)
 const TEAM_COUNT = { ffa: 0, '2v2': 2, '2v2v2': 3, '3v3': 2, '4v4': 2, '2v2v2v2': 4, '3v3v3': 3, '5v5': 2, '2v2v2v2v2': 5 };
 const numTeamsFor = (m, N) => (m === 'ffa' ? N : TEAM_COUNT[m]);
-// modes d'équipe proposés selon le nombre EXACT de participants (humains + bots) ; Bomberman plafonne à 8
+// modes d'équipe proposés selon le nombre EXACT de participants (humains + bots)
 function validModes(N) {
   const v = ['ffa'];
   if (N === 4) v.push('2v2');
   if (N === 6) v.push('2v2v2', '3v3');
   if (N === 8) v.push('4v4', '2v2v2v2');
+  if (N === 9) v.push('3v3v3');
+  if (N === 10) v.push('5v5', '2v2v2v2v2');
   return v;
 }
 const idx = (gx, gy) => gy * GW + gx;
@@ -51,6 +53,8 @@ const ccx = c => (c + 0.5) * CELL;
 // L'ordre des 6 premiers reproduit exactement l'ancien tableau en dur (rien ne change à ≤ 6 joueurs).
 function spawnsFor(n) {
   const a = 1, bx = GW - 2, by = GH - 2, mx = (GW - 1) / 2 | 0, my = (GH - 1) / 2 | 0;
+  // 9 et 10 : deux départs aux tiers des côtés haut et bas (cases impaires : 7 et 11 sur la grille de 19), au lieu d'un au milieu
+  if (n > 8) { const t1 = a + 2 * Math.round((bx - a) / 6), t2 = bx + a - t1; return [[a, a], [bx, by], [bx, a], [a, by], [t1, a], [t2, by], [t2, a], [t1, by], [a, my], [bx, my]].slice(0, n); }
   return [[a, a], [bx, by], [bx, a], [a, by], [mx, a], [mx, by], [a, my], [bx, my]].slice(0, Math.max(2, n));
 }
 let SPAWNS = spawnsFor(MAX_SEATS);
@@ -640,4 +644,4 @@ export function createBomb(room) {
   return { onJoin, onLeave, onRename, onMessage, onKick, tick: tick_, isIdle: editable, _etat: () => ({ players, cells, bombs, gameState }) };
 }
 
-export default { meta: { id: GID, name: 'Bomberman', min: 1, max: 8, tickHz: TICK_HZ, desc: 'Labyrinthe, bombes, bonus/malus, équipes, mort subite' }, create: createBomb };
+export default { meta: { id: GID, name: 'Bomberman', min: 1, max: 10, tickHz: TICK_HZ, desc: 'Labyrinthe, bombes, bonus/malus, équipes, mort subite' }, create: createBomb };
