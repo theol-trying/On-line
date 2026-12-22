@@ -342,6 +342,13 @@ body.playing.dock.game-tank .stage{ --amb:#1b140b;             /* sable sombre, 
   background-image:radial-gradient(70% 40% at 50% 100%, rgba(140,104,48,.28), transparent 70%), repeating-linear-gradient(135deg, rgba(0,0,0,.20) 0 16px, transparent 16px 34px); }
 body.playing.dock.game-snake .stage{ --amb:#0a1b0c;            /* pelouse, pois d'herbe */
   background-image:radial-gradient(rgba(180,255,150,.08) 1.4px, transparent 1.6px); background-size:26px 26px; }
+/* Snake : le fond suit la saison de la manche (data-snsaison posé par le client ; « ete » = le jardin d'origine) */
+body.game-snake[data-snsaison=automne]:not(.flat)::before{ filter:hue-rotate(-72deg) saturate(1.05) brightness(1.08); }
+body.game-snake[data-snsaison=hiver]:not(.flat)::before{ filter:hue-rotate(92deg) saturate(.55) brightness(1.75); }
+body.game-snake[data-snsaison=printemps]:not(.flat)::before{ filter:hue-rotate(6deg) saturate(.95) brightness(1.4); }
+body.game-snake[data-snsaison=hiver]:not(.flat)::after{ filter:saturate(.35) brightness(1.2); }
+body.playing.dock.game-snake[data-snsaison=automne] .stage{ --amb:#1f1506; }
+body.playing.dock.game-snake[data-snsaison=hiver] .stage{ --amb:#101d30; }
 body.playing.dock.game-bomb .stage{ --amb:#190b2e;             /* semis de confettis */
   background-image:radial-gradient(rgba(255,122,192,.10) 2.2px, transparent 2.4px), radial-gradient(rgba(122,184,255,.08) 1.8px, transparent 2px), radial-gradient(rgba(255,210,60,.07) 1.5px, transparent 1.7px);
   background-size:64px 64px, 48px 48px, 36px 36px; background-position:0 0, 24px 18px, 10px 34px; }

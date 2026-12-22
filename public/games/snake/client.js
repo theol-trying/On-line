@@ -83,7 +83,6 @@ const BORD = 13, KIN = (ARENA - 2 * BORD) / ARENA;
 const FRUITS = ['apple', 'cherry', 'apple', 'plum'];   // nourriture normale : fruit tiré de la case (cosmétique) — rien de jaune (pomme dorée) ni de rouge à pois (amanite)
 // ambiance (coupée par reduceFx) : lucioles, pétales qui tombent, papillons qui flânent
 const AMB_FLY = Array.from({ length: 11 }, () => ({ x: Math.random(), y: Math.random(), ph: Math.random() * 6.28, r: 1.2 + Math.random() }));
-const AMB_PETAL = Array.from({ length: 6 }, () => ({ x: Math.random(), v: 9 + Math.random() * 12, ph: Math.random() * 6.28, s: 2 + Math.random() * 2 }));
 const BUTTERFLIES = [{ c: '#ffe27a', d: '#9c7a1e', sx: 0.21, sy: 0.16, ph: 0.4 }, { c: '#a8d8ff', d: '#3f6fa8', sx: 0.14, sy: 0.19, ph: 2.1 }, { c: '#ffb27a', d: '#a0561e', sx: 0.17, sy: 0.12, ph: 4.2 }];
 const K_DOT = 0, K_CHIP = 1, K_SPARK = 2, K_LEAF = 3, K_SPORE = 4;   // sortes de particules
 const MAXPART = 320;
@@ -191,6 +190,8 @@ function paintRock(g, x, y, C, seed, hc) {
   g.strokeStyle = 'rgba(25,22,18,0.7)'; g.lineWidth = Math.max(0.5, C * 0.04); g.beginPath(); g.moveTo(x + R * 0.05, y - R * 0.1); g.lineTo(x + R * 0.3, y + R * 0.15); g.lineTo(x + R * 0.22, y + R * 0.5); g.stroke();
   g.fillStyle = 'rgba(95,160,70,0.8)'; g.beginPath(); for (let k = 0; k < 4; k++) circ(g, x - R * 0.35 + r() * R * 0.4, y - R * 0.5 + r() * R * 0.25, C * (0.05 + r() * 0.05)); g.fill();
 }
+
+import { SAISONS, creerSaisons } from './saisons.js';   // été, automne, hiver, printemps : une saison par manche
 
 export default (function () {
   let A, send, root, cv, ctx, togglePanel = () => {}, closePanels = () => {};
@@ -341,7 +342,7 @@ export default (function () {
     pendingEnd = null; RL.skip();                   // nouvelle manche : plus de rejeu ni de carte de fin en attente (le tampon se vide seul au changement de `round`)
     for (const k in bulges) delete bulges[k];
     bmRound = -1; deathCause = {}; foodBorn.clear(); angSet.fill(0);
-    LUM.vider(); lumPend.length = 0; playMs = 0; corpse.clear();
+    LUM.vider(); lumPend.length = 0; playMs = 0; corpse.clear(); TRACES.vider();
     eatLast.fill(0); eatRun.fill(0); eatBest.fill(0); feast.fill(0); killsBy.fill(0); lenMax.fill(0);
   }
   // ── journal de manche : une valeur par serpent (longueur, ou pommes en food-rush) + faits marquants ──
@@ -380,6 +381,7 @@ export default (function () {
     EF.suivre(m.gs); applyPlaying(m.gs);               // la fin de manche reste en plein écran (body.playing + body.fin) jusqu'à « ⌂ Accueil »
     document.body.classList.toggle('paused', m.gs === 'paused');
     if (m.gs === 'play' || m.gs === 'countdown') closePanels();
+    choisirSaison(m);
     if (m.round !== prevRound) { prevRound = m.round; resetRound(); }
     if ((m.gs === 'play' || m.gs === 'paused') && jRound !== m.round) { jRound = m.round; J.debut(performance.now()); jLast = -1e12; }   // aussi pour qui arrive en cours de manche
     const overNow = prevGs !== 'over' && m.gs === 'over';
@@ -730,6 +732,7 @@ export default (function () {
     let j = pN - 1; while (j > 0 && !BRK[j]) j--;      // début de la dernière portion (après un éventuel wrap)
     trim = Math.max(0, Math.min(trim, CUM[pN - 1] - CUM[j]));
     const hD = L - trim;
+    if (!RPLY) TRACES.suivre(seat, PX[0], PX[1], C);
     let hx = PX[2 * pN - 2], hy = PX[2 * pN - 1], dx = 0, dy = 0;
     if (pN - 1 > j) { pointAt(hD, j); if (QOK) { hx = QX; hy = QY; dx = QDX; dy = QDY; } }
     if (!dx && !dy) {                               // tête seule après un wrap : direction tirée de la grille
@@ -882,6 +885,12 @@ export default (function () {
   // fois dans un canvas hors écran — redessiné seulement si la taille, la grille, la variante, le contraste ou les
   // rochers changent (donc au plus une fois par manche). Sur la pelouse : rien que du plat et du discret.
   let terrainCv = null, terrainKey = '';
+  const SAIS = creerSaisons({ oval, circ, dot, fleur, glow }), TRACES = SAIS.creerTraces(); let saison = 0, SZ = SAIS.saisons[0];
+  function choisirSaison(m) {                       // déduite du numéro de manche : la même pour tout le monde
+    const k = Math.max(0, (m.round | 0) - 1) % SAISONS.length;
+    if (k === saison && document.body.getAttribute('data-snsaison') === SAISONS[k].id) return;
+    saison = k; SZ = SAIS.saisons[k]; document.body.setAttribute('data-snsaison', SAISONS[k].id);
+  }
   function tuftPath(g, T, f0, f1) {
     for (let i = 0; i < T.length; i += 3) { const x = T[i], y = T[i + 1], s = T[i + 2]; for (let b = -2; b <= 2; b++) { const a = -Math.PI / 2 + b * 0.32, l = 3.4 * s * (1 - 0.15 * Math.abs(b)); g.moveTo(x + Math.cos(a) * l * f0, y + Math.sin(a) * l * f0); g.lineTo(x + Math.cos(a) * l * f1, y + Math.sin(a) * l * f1); } }
   }
@@ -895,28 +904,29 @@ export default (function () {
     sh(B, 0, B + D, 0, 0.38); g.fillRect(B, B, D, I);
     sh(W - B, 0, W - B - D * 0.5, 0, 0.16); g.fillRect(W - B - D * 0.5, B, D * 0.5, I);
     sh(0, W - B, 0, W - B - D * 0.5, 0.16); g.fillRect(B, W - B - D * 0.5, I, D * 0.5);
-    ring(g, W, '#154420');
+    ring(g, W, SZ.haie[0]);
     const P = [];                                   // boules de buis : 3 rangs par côté, jamais au-delà du pied de la haie
     for (let s = 1.5; s < W; s += 3.3) for (let k = 0; k < 3; k++) { const r = 2 + rnd() * 0.7; P.push(s + (rnd() - 0.5) * 1.6, Math.min(B - r - 0.2, 2.5 + k * 4.1 + (rnd() - 0.5) * 0.9), r); }
-    const LAY = [['#27703a', 0, 1], ['#3d953f', -0.45, 0.66], ['#72c058', -0.85, 0.28]];   // feuillage : masse, relief, reflets (haut-gauche)
+    const LAY = [[SZ.haie[1], 0, 1], [SZ.haie[2], -0.45, 0.66], [SZ.haie[3], -0.85, 0.28]];   // feuillage : masse, relief, reflets (haut-gauche)
     for (let l = 0; l < LAY.length; l++) {
       const o = LAY[l][1], m = LAY[l][2]; g.fillStyle = LAY[l][0]; g.beginPath();
       for (let i = 0; i < P.length; i += 3) { const s = P[i], d = P[i + 1], r = P[i + 2] * m; for (let side = 0; side < 4; side++) circ(g, bx(W, s, d, side) + o, by(W, s, d, side) + o, r); }
       g.fill();
     }
-    const FC = ['#ff8fb0', '#fff6f8', '#ffd95a', '#ff9d6b', '#d9b8ff'];   // rosiers en fleurs dans la haie, par bouquets
-    for (let k = 0; k < 40; k++) {
+    if (SZ.coiffe) SZ.coiffe(g, { W, B, rnd, bx, by });
+    const FC = SZ.roses;   // rosiers en fleurs dans la haie, par bouquets
+    for (let k = 0; k < SZ.nRoses; k++) {
       const u = B + rnd() * I, d = 3.2 + rnd() * (B - 6.4), c = (rnd() * FC.length) | 0;
       for (let j = 0; j < 3; j++) fleur(g, bx(W, u, d, k & 3) + (rnd() - 0.5) * 5.5, by(W, u, d, k & 3) + (rnd() - 0.5) * 5.5, 0.72 + rnd() * 0.3, FC[c], c === 2 ? '#c8742a' : '#ffe9a0');
     }
-    for (let k = 0; k < 6; k++) {                   // coccinelles
+    if (saison !== 2) for (let k = 0; k < 6; k++) {   // coccinelles
       const x = bx(W, B + rnd() * I, 3 + rnd() * (B - 6), k & 3), y = by(W, B + rnd() * I, 3 + rnd() * (B - 6), k & 3);
       dot(g, '#17120f', x + 0.75, y - 0.45, 0.55); dot(g, '#e8392e', x, y, 1.05); dot(g, '#17120f', x - 0.3, y + 0.25, 0.28); dot(g, '#17120f', x + 0.35, y + 0.4, 0.28);
     }
     const nx = W * 0.68, ny = B / 2;                // nid dans la haie du haut
     dot(g, 'rgba(4,30,10,0.4)', nx + 0.5, ny + 0.8, 3.3); dot(g, '#6b4a2a', nx, ny, 3.1); dot(g, '#9a7446', nx - 0.2, ny - 0.2, 2.5); dot(g, '#4f351c', nx, ny, 1.8);
     dot(g, '#d9f1f7', nx - 0.6, ny - 0.2, 0.62); dot(g, '#d9f1f7', nx + 0.55, ny - 0.35, 0.62); dot(g, '#d9f1f7', nx + 0.1, ny + 0.6, 0.62);
-    g.strokeStyle = '#0b2f15'; g.lineWidth = 1.1; g.strokeRect(B - 0.55, B - 0.55, I + 1.1, I + 1.1);      // pied de la haie : c'est le mur
+    g.strokeStyle = SZ.haie[4]; g.lineWidth = 1.1; g.strokeRect(B - 0.55, B - 0.55, I + 1.1, I + 1.1);      // pied de la haie : c'est le mur
     g.strokeRect(0.55, 0.55, W - 1.1, W - 1.1);
     if (hc) { g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 1.2; g.strokeRect(B + 0.6, B + 0.6, I - 1.2, I - 1.2); }
   }
@@ -937,7 +947,7 @@ export default (function () {
       dot(g, 'rgba(150,138,112,0.45)', x - w * 0.18, y + h * 0.1, 0.8); dot(g, 'rgba(255,255,255,0.6)', x + w * 0.15, y - h * 0.18, 1);
     }
     for (let c = 0; c < 2; c++) {                   // lisière : touffes d'herbe qui débordent sur le gravier
-      g.fillStyle = hc ? (c ? '#3f6f35' : '#2f5a28') : (c ? '#74bd55' : '#5aa645'); g.beginPath();
+      g.fillStyle = hc ? (c ? '#3f6f35' : '#2f5a28') : SZ.lisiere[c]; g.beginPath();
       for (let s = B - 1; s < W - B + 1; s += 2.1) for (let side = 0; side < 4; side++) { const r = (c ? 0.6 : 1) * (0.9 + rnd() * 1.2); circ(g, bx(W, s + rnd(), B - r * 0.25, side), by(W, s + rnd(), B - r * 0.25, side), r); }
       g.fill();
     }
@@ -975,7 +985,7 @@ export default (function () {
   }
   function ensureTerrain() {
     const vr = snap ? (snap.variant | 0) : 0, hc = A.contrast ? 1 : 0;
-    const key = cv.width + '|' + GW + '|' + vr + '|' + hc + '|' + rocksKey;
+    const key = cv.width + '|' + GW + '|' + vr + '|' + hc + '|' + saison + '|' + rocksKey;
     if (terrainCv && key === terrainKey) return;
     terrainKey = key;
     if (!terrainCv) terrainCv = document.createElement('canvas');
@@ -985,46 +995,37 @@ export default (function () {
     g.lineCap = 'round'; g.lineJoin = 'round';
     g.save(); g.translate(BORD, BORD); g.scale(KIN, KIN);                              // la pelouse de jeu, dans le repère de la grille
     // 1) damier de tonte (il donne la grille à lire), chaque case légèrement nuancée ; plus sombre en contraste élevé
-    const kd = hc ? 0.5 : 0, NU = [14, 34, 12], A1 = mix([86, 162, 62], NU, kd), A2 = mix([99, 176, 71], NU, kd), LI = mix([150, 214, 100], NU, kd), DA = mix([52, 122, 46], NU, kd);
+    const kd = hc ? 0.5 : 0, NU = [14, 34, 12], A1 = mix(SZ.A1, NU, kd), A2 = mix(SZ.A2, NU, kd), LI = mix(SZ.LI, NU, kd), DA = mix(SZ.DA, NU, kd);
     for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
       const v = hash2(gx, gy) - 0.5, b = ((gx + gy) & 1) ? A1 : A2;
       g.fillStyle = rgbStr(mix(b, v > 0 ? LI : DA, Math.abs(v) * 0.12));
       g.fillRect(gx * C, gy * C, C + 0.4, C + 0.4);
     }
     // 2) bandes de tonte, larges de 2 cases
-    g.fillStyle = 'rgba(240,255,170,0.075)'; for (let x = 0; x < GW; x += 4) g.fillRect(x * C, 0, 2 * C, W);
+    g.fillStyle = SZ.bande; for (let x = 0; x < GW; x += 4) g.fillRect(x * C, 0, 2 * C, W);
     // 3) ombres de feuillage et taches de soleil
     const blob = (x, y, r, rgb, a) => { const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); rg.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2); };
-    for (let k = 0; k < 6; k++) blob(rnd() * W, rnd() * W, W * (0.08 + rnd() * 0.12), '8,56,20', 0.13);
+    for (let k = 0; k < 6; k++) blob(rnd() * W, rnd() * W, W * (0.08 + rnd() * 0.12), SZ.ombre, 0.13);
     for (let k = 0; k < 6; k++) blob(rnd() * W, rnd() * W, W * (0.06 + rnd() * 0.08), '255,250,180', 0.1);
     // 4) brins d'herbe : 3 teintes, 3 tracés
-    const nBl = Math.round(W * W / 60), BL = ['rgba(196,240,132,0.3)', 'rgba(30,104,34,0.26)', 'rgba(160,226,110,0.22)'];
+    const nBl = Math.round(W * W / 60), BL = SZ.brins;
     g.lineWidth = 0.7;
     for (let c = 0; c < 3; c++) { g.strokeStyle = BL[c]; g.beginPath(); for (let k = 0; k < nBl / 3; k++) { const x = rnd() * W, y = rnd() * W, l = 1.3 + rnd() * 2.2, a = -Math.PI / 2 + (rnd() - 0.5) * 1.0; g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); } g.stroke(); }
     // 5) touffes : base sombre, pointes claires
     const TF = []; for (let k = 0; k < 60; k++) TF.push(rnd() * W, rnd() * W, (0.7 + rnd() * 0.5) * ds);
-    g.lineWidth = 0.9; g.strokeStyle = 'rgba(34,108,36,0.42)'; g.beginPath(); tuftPath(g, TF, 0, 1); g.stroke();
-    g.lineWidth = 0.6; g.strokeStyle = 'rgba(206,246,146,0.5)'; g.beginPath(); tuftPath(g, TF, 0.5, 1); g.stroke();
-    // 6) plaques de trèfle
-    g.fillStyle = 'rgba(44,126,50,0.3)'; g.beginPath();
-    for (let k = 0; k < 14; k++) { const cx = rnd() * W, cy = rnd() * W; for (let j = 0; j < 6; j++) { const x = cx + (rnd() - 0.5) * 17 * ds, y = cy + (rnd() - 0.5) * 17 * ds, s = (0.8 + rnd() * 0.5) * ds, a0 = rnd() * 6.28; for (let l = 0; l < 3; l++) { const a = a0 + l * 2.094; circ(g, x + Math.cos(a) * 1.1 * s, y + Math.sin(a) * 1.1 * s, 1.1 * s); } } }
-    g.fill();
-    // 7) pâquerettes, myosotis, pétales tombés : petits, plats et pâles — jamais confondus avec la nourriture
-    g.globalAlpha = 0.8;
-    for (let k = 0; k < 34; k++) fleur(g, rnd() * W, rnd() * W, (0.62 + rnd() * 0.3) * ds, '#fbfdf2', '#ffd95a');
-    for (let k = 0; k < 12; k++) fleur(g, rnd() * W, rnd() * W, 0.55 * ds, '#c2dcff', '#fff3b0');
-    g.globalAlpha = 0.55; g.fillStyle = '#ffd0e0'; g.beginPath();
-    for (let k = 0; k < 46; k++) { const s = (0.7 + rnd() * 0.6) * ds; oval(g, rnd() * W, rnd() * W, 1.1 * s, 0.6 * s); }
-    g.fill(); g.globalAlpha = 1;
+    g.lineWidth = 0.9; g.strokeStyle = SZ.touffe[0]; g.beginPath(); tuftPath(g, TF, 0, 1); g.stroke();
+    g.lineWidth = 0.6; g.strokeStyle = SZ.touffe[1]; g.beginPath(); tuftPath(g, TF, 0.5, 1); g.stroke();
+    // 6-7) semis de la saison : trèfles et pâquerettes, feuilles mortes, congères, parterres — petits, plats et pâles, jamais confondus avec la nourriture
+    SZ.semer(g, { W, C, rnd, ds });
     // 8) grille légère toutes les 5 cases (chaque case en contraste élevé)
     if (hc) { g.strokeStyle = 'rgba(255,255,255,0.09)'; g.lineWidth = 0.6; g.beginPath(); for (let i = 1; i < GW; i++) { g.moveTo(i * C, 0); g.lineTo(i * C, W); g.moveTo(0, i * C); g.lineTo(W, i * C); } g.stroke(); }
-    g.strokeStyle = hc ? 'rgba(255,255,255,0.22)' : 'rgba(20,90,30,0.1)'; g.lineWidth = hc ? 1 : 0.8; g.beginPath();
+    g.strokeStyle = hc ? 'rgba(255,255,255,0.22)' : SZ.grille; g.lineWidth = hc ? 1 : 0.8; g.beginPath();
     for (let i = 5; i < GW; i += 5) { g.moveTo(i * C, 0); g.lineTo(i * C, W); g.moveTo(0, i * C); g.lineTo(W, i * C); }
     g.stroke();
     // 9) soleil du haut-gauche + vignette douce
-    const lg = g.createLinearGradient(0, 0, W, W); lg.addColorStop(0, 'rgba(255,246,170,0.12)'); lg.addColorStop(0.5, 'rgba(255,246,170,0)'); lg.addColorStop(1, 'rgba(0,40,20,0.1)');
+    const lg = g.createLinearGradient(0, 0, W, W); lg.addColorStop(0, 'rgba(' + SZ.soleil + ',0.12)'); lg.addColorStop(0.5, 'rgba(' + SZ.soleil + ',0)'); lg.addColorStop(1, 'rgba(' + SZ.vig + ',0.1)');
     g.fillStyle = lg; g.fillRect(0, 0, W, W);
-    const vg = g.createRadialGradient(W / 2, W / 2, W * 0.36, W / 2, W / 2, W * 0.76); vg.addColorStop(0, 'rgba(0,40,10,0)'); vg.addColorStop(1, 'rgba(0,40,10,0.2)');
+    const vg = g.createRadialGradient(W / 2, W / 2, W * 0.36, W / 2, W / 2, W * 0.76); vg.addColorStop(0, 'rgba(' + SZ.vig + ',0)'); vg.addColorStop(1, 'rgba(' + SZ.vig + ',0.2)');
     g.fillStyle = vg; g.fillRect(0, 0, W, W);
     g.restore();
     // 10) bordure : haie (mur mortel) ou allée de gravier (on la traverse), puis les jouets de jardin
@@ -1048,9 +1049,8 @@ export default (function () {
   function drawAmbient(now) {
     const t = now / 1000;
     ctx.save();
-    ctx.fillStyle = '#ffb7d0'; ctx.globalAlpha = 0.22;
-    for (let i = 0; i < AMB_PETAL.length; i++) { const pe = AMB_PETAL[i], y = (pe.ph * 90 + t * pe.v) % (ARENA + 12) - 6, x = pe.x * ARENA + Math.sin(t / 1.3 + pe.ph) * 14; ctx.save(); ctx.translate(x, y); ctx.rotate(t / 0.9 + pe.ph); ctx.beginPath(); oval(ctx, 0, 0, pe.s, pe.s * 0.55); ctx.fill(); ctx.restore(); }
-    for (let i = 0; i < BUTTERFLIES.length; i++) {
+    SZ.ambiance(ctx, t, ARENA, BORD);                // pétales, feuilles qui tombent, neige et guirlande
+    for (let i = 0; i < SZ.papillons; i++) {
       const b = BUTTERFLIES[i], w = 4.2;
       const x = ARENA * (0.5 + 0.42 * Math.sin(t * b.sx + b.ph)), y = ARENA * (0.5 + 0.38 * Math.sin(t * b.sy + b.ph * 1.7)) + Math.sin(t * 3 + b.ph) * 4;
       const ang = Math.atan2(0.38 * b.sy * Math.cos(t * b.sy + b.ph * 1.7), 0.42 * b.sx * Math.cos(t * b.sx + b.ph)) + Math.PI / 2, fl = 0.25 + 0.75 * Math.abs(Math.sin(t * 13 + b.ph));
@@ -1064,6 +1064,7 @@ export default (function () {
       ctx.strokeStyle = '#2a2418'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(0, -w * 0.5); ctx.lineTo(-w * 0.3, -w * 0.95); ctx.moveTo(0, -w * 0.5); ctx.lineTo(w * 0.3, -w * 0.95); ctx.stroke();
       ctx.restore();
     }
+    if (!SZ.lucioles) { ctx.restore(); return; }
     ctx.globalCompositeOperation = 'lighter';
     const spr = glow('216,255,154');
     for (let i = 0; i < AMB_FLY.length; i++) { const f = AMB_FLY[i], x = f.x * ARENA + Math.sin(t / 2.2 + f.ph) * 26, y = f.y * ARENA + Math.cos(t / 1.9 + f.ph * 1.7) * 20, gl = 0.5 + 0.5 * Math.sin(t / 0.65 + f.ph), r = (f.r + gl) * 3.2; ctx.globalAlpha = 0.12 + 0.3 * gl; ctx.drawImage(spr, x - r, y - r, r * 2, r * 2); }
@@ -1305,6 +1306,7 @@ export default (function () {
     ctx.font = '700 ' + (n > 0 ? 58 : 30) + 'px ' + DISP; ctx.lineWidth = 6; ctx.strokeStyle = '#1e1005'; ctx.strokeText(s, 0, 3); ctx.fillStyle = '#fff4cf'; ctx.fillText(s, 0, 3);
     ctx.restore();
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    label(SAISONS[saison].i + ' ' + SAISONS[saison].nom, c, c - 92, '700 ' + readable(24, cvBox, ARENA).toFixed(1) + 'px ' + DISP, '#ffe58a');   // la saison de la manche
     label(n > 0 ? 'Les serpents sortent de l\'herbe…' : 'Ssss… à table !', c, c + 82, '600 ' + readable(14, cvBox, ARENA).toFixed(1) + 'px ' + DISP, '#f3ecd2');
     ctx.restore();
   }
@@ -1348,6 +1350,7 @@ export default (function () {
     if (rf) { VA = rf.a; VB = rf.b; VAL = rf.u; }    // rejeu : mêmes interpolations que d'habitude, sur les instantanés rejoués (jamais modifiés)
     else if (snap) viewPair(now);
     const S = rf ? rf.a : snap ? (VA || snap) : null;
+    TRACES.dessiner(ctx, now, ARENA, cv.width, SZ);  // sillons : herbe couchée, feuilles écartées, neige tassée
     drawLights(now, S);                             // lumière sur le sol, avant toute pièce
     if (soft) drawAmbient(now);
     HON.fill(0);
