@@ -18,6 +18,7 @@ import { creerJournal, blocFin } from '../../finpartie.js';
 import { createStreaks, createCallouts, streakText, createHitStop, drawFlash, drawDanger, drawSeatChip, readable, hudK } from '../../exploits.js';
 // fin de manche : ralenti du dernier char détruit, podium au canvas (chars), caméra de duel (2 survivants / 2 camps)
 import { creerDecors } from './decors.js';                            // neige, ville, jungle (le désert est peint ici même)
+import { creerMeteo, meteoDe, METEO } from './meteo.js';               // tempete de sable, blizzard, orage, averse : une manche sur deux
 import { createRalenti } from '../../ralenti.js';
 import { drawPodium, podiumEntries } from '../../podium.js';
 import { createDuelCam } from '../../camera-duel.js';
@@ -84,6 +85,7 @@ const PU_MSG = {
 const K = { ink: '#17130a', sand: '#e6cf98', gold: '#e0a92e', goldHi: '#f6de9d', goldLo: '#a87218', bg: '#14100a' };
 const SAND_LO = [48, 38, 22], SAND_HI = [100, 82, 51];
 const FICHES = creerDecors({ oval, rr, bevel, mix, rgbStr, lumiere });
+const CIEL = creerMeteo();
 const WOOD = ['122,86,44', '158,116,64', '92,62,30'], METAL = ['120,116,106', '84,80,72', '160,156,146'];
 const WIND_X = 0.2, WIND_Y = 0.06;                        // vent d'ouest : fumées, sable et nuages dérivent vers l'est
 const MAXP = 420;                                         // plafond de particules (tous effets confondus)
@@ -144,7 +146,7 @@ export default (function () {
   let board = [], buf = [];
   let prevRound = -1, lastCount = -1, prevMyLives = -1, wallSnd = 0, overAt = 0;
   let gridBefore = null, minesBefore = null, mudSet = new Set(), mudKey = '';
-  const parts = [], rings = [], scorch = [], prints = [], wrecks = [];   // effets ; cratères (manche) ; empreintes de chenilles ; épaves qui brûlent
+  const parts = [], rings = [], scorch = [], prints = [], wrecks = [], carcs = [];   // effets ; cratères (manche) ; empreintes de chenilles ; épaves qui brûlent
   const recoil = {}, tread = {};                                         // siège -> heure du dernier tir ; siège -> odomètre des chenilles
   let scorchVer = 0;
   const RL = createRalenti({ keepMs: 3000, windowMs: 1500, slow: 0.4 });   // tampon des derniers états : rejeu au ralenti du dernier char détruit
@@ -295,7 +297,7 @@ export default (function () {
 
   // ───────────────────────── état réseau ─────────────────────────
   function resetRound() {
-    parts.length = 0; rings.length = 0; scorch.length = 0; prints.length = 0; wrecks.length = 0; scorchVer++;
+    parts.length = 0; rings.length = 0; scorch.length = 0; prints.length = 0; wrecks.length = 0; carcs.length = 0; scorchVer++;
     for (const k in tread) delete tread[k];
     for (const k in recoil) delete recoil[k];
     STK.reset(); flashes.length = 0;
@@ -493,6 +495,22 @@ export default (function () {
   }
   function ringAt(x, y, r0, r1, life, col, lw, delay) { if (A.reduceFx) return; rings.push({ x, y, r0, r1, born: performance.now() + (delay || 0), life, col: 'rgb(' + col + ')', lw }); if (rings.length > 40) rings.shift(); }
   function addScorch(x, y, r, kind) { scorch.push({ x, y, r, kind, seed: (Math.random() * 1e9) | 0 }); if (scorch.length > 48) scorch.shift(); scorchVer++; }
+  // carcasse calcinée d'un char détruit : elle reste au sol, à plat et très sombre (jamais prise pour un char ni pour un obstacle)
+  function carcasse(p, x, y) {
+    if (A.reduceFx) return;
+    const tr = tread[p], a = tr ? tr.a : Math.random() * 6.28, S = Math.max(1, cv.width / ARENA), c = document.createElement('canvas'), R = TANK_R, L = R * 3.4;
+    c.width = c.height = Math.ceil(L * S); const g = c.getContext('2d'); g.setTransform(S, 0, 0, S, L / 2 * S, L / 2 * S);
+    const br = mix(hexRgb(colSeat(p)), [26, 22, 18], 0.78), bord = 'rgba(0,0,0,0.65)', r = Math.random;
+    g.fillStyle = 'rgba(8,6,4,0.4)'; g.beginPath(); oval(g, 0, 0, R * 1.45, R * 1.2); g.fill();
+    g.fillStyle = '#15120e'; for (const s of [-1, 1]) for (let k = 0; k < 7; k++) if (r() > 0.22) { g.save(); g.translate(-R + k * R * 0.32 + r() * 1.5, s * R * 0.78 + (r() - 0.5) * 2.5); g.rotate((r() - 0.5) * 0.5); g.fillRect(-R * 0.13, -R * 0.19, R * 0.24, R * 0.38); g.restore(); }   // chenilles disloquées
+    g.fillStyle = rgbStr(br); g.strokeStyle = bord; g.lineWidth = 1; g.beginPath(); [[-0.98, -0.6], [0.2, -0.62], [0.4, -0.38], [0.72, -0.58], [0.98, -0.34], [0.9, 0.42], [0.5, 0.6], [0.1, 0.44], [-0.4, 0.62], [-0.94, 0.5]].forEach(([u, v], i) => (i ? g.lineTo(u * R, v * R) : g.moveTo(u * R, v * R))); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#080605'; g.beginPath(); oval(g, -R * 0.05, 0, R * 0.42, R * 0.36); g.fill();                                      // trou béant de la tourelle
+    g.strokeStyle = 'rgba(150,120,90,0.35)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(-R * 0.9, -R * 0.5); g.lineTo(R * 0.15, -R * 0.54); g.moveTo(R * 0.82, -R * 0.2); g.lineTo(R * 0.8, R * 0.36); g.stroke();   // arêtes de tôle nue
+    g.save(); g.translate(R * (0.5 + r() * 0.4), (r() < 0.5 ? -1 : 1) * R * (0.75 + r() * 0.3)); g.rotate(r() * 6.28);                      // tourelle arrachée, canon tordu
+    g.strokeStyle = '#26221c'; g.lineWidth = R * 0.2; g.beginPath(); g.moveTo(R * 0.3, 0); g.quadraticCurveTo(R * 0.8, 0, R * 1.05, R * 0.3); g.stroke();
+    g.fillStyle = rgbStr(mix(br, [0, 0, 0], 0.2)); g.strokeStyle = bord; g.lineWidth = 1; g.beginPath(); [[0.42, -0.2], [0.2, -0.4], [-0.3, -0.42], [-0.5, 0], [-0.3, 0.42], [0.2, 0.4], [0.42, 0.2]].forEach(([u, v], i) => (i ? g.lineTo(u * R, v * R) : g.moveTo(u * R, v * R))); g.closePath(); g.fill(); g.stroke(); g.restore();
+    carcs.push({ x, y, a, c, L }); if (carcs.length > 9) carcs.shift();
+  }
   function wreckAt(x, y, life) { if (A.reduceFx) return; wrecks.push({ x, y, born: performance.now(), life, s: Math.random() * 6 }); if (wrecks.length > 8) wrecks.shift(); }
   // explosion complète : éclair, boule de feu, fumée noire, braises, étincelles, débris, onde de choc
   function explosion(x, y, s, col, barrel) {
@@ -589,7 +607,7 @@ export default (function () {
       LUM.ajouter(f.x, f.y, isMine ? 90 : f.small ? 85 : 135, isMine ? '#ff7a5a' : '#ff9a48', f.small ? 550 : 850, 0.8);   // l'explosion embrase le sable alentour
       LUM.ajouter(f.x, f.y, f.small ? 36 : 56, '#fff0d0', 160, 0.7);
       if (isMine) { dustAt(f.x, f.y, 14, 3, DC.poussiere || '150,120,80', 6); ringAt(f.x, f.y, 4, MINE_R, 360, '255,120,90', 3); }   // mine : geyser de sable
-      else if (!f.small) wreckAt(f.x, f.y, 5000);
+      else if (!f.small) { wreckAt(f.x, f.y, 5000); carcasse(f.seat, f.x, f.y); }
     }
   }
 
@@ -1221,7 +1239,7 @@ export default (function () {
     ctx.restore();
     const fs = readable(14, cv, ARENA);                 // ≥ 9 px CSS même sur un petit écran
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold ' + fs + 'px system-ui,sans-serif'; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, fs * 0.28); ctx.strokeStyle = 'rgba(23,19,10,0.85)'; ctx.fillStyle = K.sand;
-    wrapText(ctx, n > 0 ? DC.i + ' ' + DC.nom + ' — chargement des canons…' : 'Feu à volonté !', c, cy + 100, ARENA * 0.92, fs * 1.2, true);
+    wrapText(ctx, n > 0 ? DC.i + ' ' + DC.nom + (!A.reduceFx && meteoDe(snap.round, snap.dec) ? ' · ' + METEO[decId].i + ' ' + METEO[decId].nom : '') + ' — chargement des canons…' : 'Feu à volonté !', c, cy + 100, ARENA * 0.92, fs * 1.2, true);
     ctx.restore();
   }
   // jauge du joueur local, en bas : obus disponibles (2 douilles) + bonus actifs (pictogramme + temps restant)
@@ -1344,9 +1362,11 @@ export default (function () {
     if (snap && snap.grid) { ensureWalls(); ctx.drawImage(wallsCv, 0, 0, ARENA, ARENA); }   // décor statique pré-rendu : 1 drawImage
     else ctx.drawImage(groundCv, 0, 0, ARENA, ARENA);
     if (fx) drawAmbient(now);
+    const orage = !!snap && fx && snap.gs !== 'lobby' && meteoDe(snap.round, snap.dec); if (orage) CIEL.dessous(ctx, now, ARENA, decId);
     if (snap) {
       if (fx && !rp) drawPrints(now); else if (!fx) prints.length = 0;
       if (fx) drawGroundLights(now, tv, dusk); else LUM.vider();   // lueurs sur le sol, sous les pièces
+      if (fx && !rp) for (const c of carcs) { ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a); ctx.globalAlpha = 0.86; ctx.drawImage(c.c, -c.L / 2, -c.L / 2, c.L, c.L); ctx.restore(); }   // carcasses des chars détruits dans la manche
       // épaves / flaques de carburant qui brûlent encore quelques secondes
       if (fx && !rp && wrecks.length) {
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -1499,7 +1519,8 @@ export default (function () {
         ctx.restore();
       }
       if (!rp) { drawParts(1, now, kdt); drawParts(2, now, kdt); }   // fumée puis lumières additives
-      if (fx && snap.gs === 'play') drawHaze(now);      // brume de chaleur : filets qui ondulent en montant, très discrets
+      if (orage) CIEL.dessus(ctx, now, ARENA, decId, A.contrast);   // sable, neige ou pluie : une manche sur deux
+      else if (fx && snap.gs === 'play') drawHaze(now);      // brume de chaleur : filets qui ondulent en montant, très discrets
       if (rp) {                                         // rejeu : éclat blanc dérivé des états (char vivant avant, détruit après), pas l'événement réseau
         for (const pb of rf.b.players) { const pa = rf.a.players[pb.seat]; if (pa && pa.playing && pa.alive && !pb.alive) drawFlash(ctx, pa.x, pa.y, R * 1.7, rf.u); }
       } else if (fx) for (let i = flashes.length - 1; i >= 0; i--) {   // éclat blanc à la place d'un char détruit
