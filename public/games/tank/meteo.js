@@ -52,10 +52,10 @@ export function creerMeteo() {
       if (dec === 'desert') { nappes(ctx, now, W, '222,184,120', 4, 85, 0.5 * a); ctx.globalAlpha = 0.5 * a; traits(ctx, now, W, 80, 430, 70, 13, 'rgba(240,214,160,0.6)', 1); }
       else if (dec === 'neige') { nappes(ctx, now, W, '226,238,252', 3, 60, 0.4 * a); ctx.globalAlpha = 0.75 * a; traits(ctx, now, W, 100, 170, 130, 3.2, 'rgba(255,255,255,0.8)', 1.7); }
       else if (dec === 'ville') {
-        ctx.globalAlpha = 0.5 * a; traits(ctx, now, W, 100, -90, 620, 15, 'rgba(180,205,250,0.55)', 0.9);
+        ctx.globalAlpha = 0.75 * a; traits(ctx, now, W, 110, -90, 620, 17, 'rgba(190,214,255,0.7)', 1.1);
         const c = now / 13000, i = Math.floor(c), u = (c - i) * 13000 - 3000 - h(i) * 7000;      // éclair lointain : une lueur douce, jamais un flash plein écran
         if (u > 0 && u < 700) { ctx.globalAlpha = 0.13 * a * (1 - u / 700); ctx.fillStyle = '#cfe0ff'; ctx.fillRect(0, 0, W, W); }
-      } else { ctx.globalAlpha = 0.5 * a; traits(ctx, now, W, 110, -40, 560, 14, 'rgba(200,240,225,0.5)', 1); nappes(ctx, now, W, '190,220,190', 2, 22, 0.26 * a); }
+      } else { ctx.globalAlpha = 0.7 * a; traits(ctx, now, W, 110, -40, 560, 16, 'rgba(205,244,228,0.65)', 1.1); nappes(ctx, now, W, '190,220,190', 2, 22, 0.26 * a); }
       ctx.restore();
     },
   };

@@ -11,6 +11,7 @@ import { createMusic } from '../../music.js';
 // bruitages : boîte partagée (bus compressé + salle) et recettes « Confiserie » propres au jeu (écoutables sur /sons.html)
 import { creerSfx } from '../../sfx.js';
 import { SONS, SALLE, NIVEAU } from './sons.js';
+import { creerTenues } from './tenues.js';           // coiffes, bombes et feu de chaque décor
 import { CARTES, creerThemes } from './themes.js';   // un décor par façon de générer la carte
 import { seatPattern, SEAT_GLYPH } from '../../patterns.js';
 import { initGameMsg, msgPerso, msgGlobal } from '../../gamemsg.js';
@@ -511,9 +512,10 @@ export default (function () {
     if (A.reduceFx) return;
     const x = cpx(gx), y = cpx(gy);
     shake(2.5 + (nearMe(x, y, CELL * 3) ? 2.5 : 0));
-    addP({ k: 'glow', x, y, vx: 0, vy: 0, z: 0, vz: 0, born: performance.now(), life: 200, r: CELL * 1.25, col: '255,200,90', rot: 0, vr: 0 });
-    ring(x, y, 6, CELL * 0.95, 320, '255,236,170', 4);
-    burst(x, y, 9, 4.2, '255,190,70', 'spark', 280, 1);
+    const feu = TENUES[A.contrast ? 0 : carte].feu;
+    addP({ k: 'glow', x, y, vx: 0, vy: 0, z: 0, vz: 0, born: performance.now(), life: 200, r: CELL * 1.25, col: feu.eclair, rot: 0, vr: 0 });
+    ring(x, y, 6, CELL * 0.95, 320, feu.onde, 4);
+    burst(x, y, 9, 4.2, feu.gerbe, 'spark', 280, 1);
     burst(x, y, 4, 0.7, '70,52,60', 'puff', 900, 5);
     scorch.push({ x, y, born: performance.now() }); if (scorch.length > 50) scorch.shift();
   }
@@ -619,6 +621,7 @@ export default (function () {
 
   // ───────────────────────── sprites pré-rendus (repère 40 × 40 par case) ─────────────────────────
   let spr = null, sprKey = '';
+  const TENUES = creerTenues({ rr, oval });
   const THEMES = creerThemes({ rr, oval, rng, hash2 }); let carte = 0, TH = null, brumeCv = null;   // TH null = Confiserie, dessinée ici même
   function brume() { if (!brumeCv) { brumeCv = document.createElement('canvas'); brumeCv.width = 128; brumeCv.height = 64; const g = brumeCv.getContext('2d'); g.scale(1, 0.5); const r = g.createRadialGradient(64, 64, 4, 64, 64, 63); r.addColorStop(0, 'rgba(236,230,255,1)'); r.addColorStop(0.5, 'rgba(226,218,250,0.5)'); r.addColorStop(1, 'rgba(226,218,250,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); } return brumeCv; }
   const glowCache = {};
@@ -706,6 +709,7 @@ export default (function () {
       g.strokeStyle = OL; g.lineWidth = LW; g.stroke();
       g.save(); g.translate(15.5, 15.8); g.rotate(-0.7); g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); oval(g, 0, 0, 3.4, 2); g.fill(); g.restore();
       g.fillStyle = 'rgba(255,255,255,0.28)'; g.beginPath(); g.arc(13.4, 21, 1, 0, TAU); g.fill();
+      TENUES[carte].bombe(g, remote, OL);              // glaçage, cordage ou ailes de chauve-souris selon le décor
     };
     spr.bomb = mkSprite(bombBody(false)); spr.bombR = mkSprite(bombBody(true));
     spr.cloud = document.createElement('canvas'); spr.cloud.width = 104; spr.cloud.height = 56;
@@ -878,7 +882,9 @@ export default (function () {
     ctx.beginPath(); ctx.arc(-9.3, 4 + hs, hr, 0, TAU); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.arc(9.3, 4 - hs, hr, 0, TAU); ctx.fill(); ctx.stroke();
     if (o.throw) { ctx.fillStyle = '#ff8fc8'; ctx.fillRect(-11.2, 6.2 + hs, 3.8, 1.4); ctx.fillRect(7.4, 6.2 - hs, 3.8, 1.4); }
-    // ── antenne + pompon (LED clignotante = détonateur)
+    // ── antenne + pompon (LED clignotante = détonateur) ; sans détonateur, la coiffe du décor la remplace (dessinée après la tête)
+    const coiffe = !o.remote && !o.crown;
+    if (!coiffe) {
     ctx.strokeStyle = K.ink; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(0, hy - 9.5); ctx.lineTo(1.6, hy - 14.5); ctx.stroke();
     if (o.remote) {
       const on = !FX || (now % 800) < 420;
@@ -887,6 +893,7 @@ export default (function () {
     } else {
       ctx.fillStyle = S.light; ctx.beginPath(); ctx.arc(1.6, hy - 15.5, 2.9, 0, TAU); ctx.fill(); ctx.lineWidth = 1.1; ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.arc(0.7, hy - 16.5, 0.9, 0, TAU); ctx.fill();
+    }
     }
     // ── tête : casque (couleur + motif du siège), reflet, visière
     ctx.beginPath(); ctx.arc(0, hy, 10, 0, TAU); ctx.fillStyle = S.head; ctx.fill();
@@ -911,6 +918,7 @@ export default (function () {
       else { ctx.arc(f0, hy + 3.2, 1.9, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke(); }
       if (dir === 1) { ctx.fillStyle = 'rgba(255,120,150,0.45)'; ctx.beginPath(); oval(ctx, -4.9, hy + 3.4, 1.5, 0.9); oval(ctx, 4.9, hy + 3.4, 1.5, 0.9); ctx.fill(); }
     }
+    if (coiffe) TENUES[carte].coiffe(ctx, S, hy, dir, K.ink);
     ctx.translate(0, -bob);
     // ── états par-dessus
     if (o.shield) {                                     // bulle de sucre soufflé
@@ -1021,7 +1029,7 @@ export default (function () {
       for (let j = 0; j < fb.length; j += 4) {
         const n = fb[j + 2]; if (!n) continue;
         const fade = 1 - Math.max(0, Math.min(1, (fb[j + 3] - 160) / (BLAST_MS - 160)));
-        lumiere(ctx, fb[j] / n, fb[j + 1] / n, CELL * (1.4 + 0.28 * Math.min(6, n)), '#ff8a2a', 0.5 * fade * fl * k);
+        lumiere(ctx, fb[j] / n, fb[j + 1] / n, CELL * (1.4 + 0.28 * Math.min(6, n)), TENUES[A.contrast ? 0 : carte].feu.sol, 0.5 * fade * fl * k);
       }
     }
     flashes.dessiner(ctx, now);
@@ -1110,12 +1118,13 @@ export default (function () {
   // pleine / fin) : ~12 tracés par image quel que soit le nombre de cases. Toute la case reste teintée.
   function drawBlasts(now, kdt) {
     const B = snap.blasts || []; if (!B.length) return;
-    ctx.fillStyle = 'rgba(255,110,30,0.3)'; ctx.beginPath(); B.forEach(bl => { ctx.rect(bl.x * CELL + 1, bl.y * CELL + 1, CELL - 2, CELL - 2); }); ctx.fill();
+    const feu = TENUES[A.contrast ? 0 : carte].feu;
+    ctx.fillStyle = feu.teinte; ctx.beginPath(); B.forEach(bl => { ctx.rect(bl.x * CELL + 1, bl.y * CELL + 1, CELL - 2, CELL - 2); }); ctx.fill();
     const has = (x, y) => x >= 0 && y >= 0 && x < GW && y < GH && blastSet.has(y * GW + x);
     const fl = FX ? 1 + 0.06 * Math.sin(now / 35) : 1;
     const bucket = bl => { const b0 = blastBorn.get(bl.y * GW + bl.x), age = b0 == null ? 200 : now - b0; return age < 70 ? 0 : age > BLAST_MS * 0.78 ? 2 : 1; };
     const BS = [0.72, 1, 0.8];
-    const layers = A.contrast ? [['#2a0a04', 1.12, 0], ['#c8261a', 0.94, 0], ['#ff6a1f', 0.76, 0], ['#ffc21f', 0.52, 1], ['#fff6c8', 0.26, 1]] : [['#c8261a', 0.94, 0], ['#ff6a1f', 0.76, 0], ['#ffc21f', 0.52, 1], ['#fff6c8', 0.26, 1]];
+    const layers = A.contrast ? [['#2a0a04', 1.12, 0], ['#c8261a', 0.94, 0], ['#ff6a1f', 0.76, 0], ['#ffc21f', 0.52, 1], ['#fff6c8', 0.26, 1]] : feu.couches;
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (let bk = 0; bk < 3; bk++) {
       let any = false; for (let i = 0; i < B.length; i++) if (bucket(B[i]) === bk) { any = true; break; }
@@ -1127,6 +1136,7 @@ export default (function () {
           if (bucket(bl) !== bk) continue;
           const cx = cpx(bl.x), cy = cpx(bl.y);
           ctx.moveTo(cx + 0.5, cy); ctx.arc(cx, cy, 0.5, 0, TAU);
+          if (FX) { const q = bl.x * 3.7 + bl.y * 5.3, v = 2.6 * Math.sin(now / 47 + q), u = 2.6 * Math.cos(now / 61 + q * 1.7); ctx.moveTo(cx + v, cy + u); ctx.lineTo(cx + v + 0.1, cy + u); ctx.moveTo(cx - u, cy - v); ctx.lineTo(cx - u + 0.1, cy - v); }   // bords qui lèchent : la flamme n'est jamais une barre droite
           for (const [dx, dy] of DIRS4) {
             if (has(bl.x + dx, bl.y + dy)) { ctx.moveTo(cx, cy); ctx.lineTo(cx + dx * CELL / 2, cy + dy * CELL / 2); }
             else if (has(bl.x - dx, bl.y - dy)) { ctx.moveTo(cx, cy); ctx.lineTo(cx + dx * CELL * 0.2, cy + dy * CELL * 0.2); }   // bout de flamme arrondi
@@ -1136,7 +1146,7 @@ export default (function () {
       }
     }
     ctx.restore();
-    if (FX && !inReplay) for (const bl of B) if (Math.random() < 0.1 * kdt) addP({ k: 'glow', x: cpx(bl.x) + (Math.random() - 0.5) * 18, y: cpx(bl.y) + (Math.random() - 0.5) * 18, vx: (Math.random() - 0.5) * 0.4, vy: -0.6 - Math.random() * 0.6, z: 0, vz: 0, born: now, life: 320, r: 7, col: '255,160,50', rot: 0, vr: 0 });   // langues de feu
+    if (FX && !inReplay) for (const bl of B) if (Math.random() < 0.1 * kdt) addP({ k: 'glow', x: cpx(bl.x) + (Math.random() - 0.5) * 18, y: cpx(bl.y) + (Math.random() - 0.5) * 18, vx: (Math.random() - 0.5) * 0.4, vy: -0.6 - Math.random() * 0.6, z: 0, vz: 0, born: now, life: 320, r: 7, col: feu.lueur, rot: 0, vr: 0 });   // langues de feu
   }
   function drawPlayers(now) {
     const pv = viewPlayers(now), over = snap.gs === 'over', list = [];
