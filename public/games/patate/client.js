@@ -4,6 +4,7 @@
 // (déplacement libre + sprint). Identité propre « Pique-nique » : herbe, vichy rouge et blanc, bocaux et salières,
 // alu qui rougit, purée, tomate et crème.
 import { AR0, PR, BR, FUSE_MAX } from './shared.js';
+import { SCENES, creerScenes } from './scenes.js';           // pique-nique, plage, camping de nuit : une scène par manche
 import { createMusic } from '../../music.js';
 import { creerSfx } from '../../sfx.js';                       // boîte à sons partagée (bus : volume, compresseur, plein air)
 import { SONS, SALLE, NIVEAU } from './sons.js';               // recettes des bruitages « Pique-nique » (écoute : /sons.html)
@@ -249,6 +250,7 @@ export default (function () {
     applyPlaying(m.gs);
     document.body.classList.toggle('paused', m.gs === 'paused');
     if (m.gs === 'play' || m.gs === 'countdown') closePanels();
+    choisirLieu(m);
     if (m.round !== prevRound) { prevRound = m.round; resetRound(); }
     else if (m.gs === 'lobby' && prevGs !== 'lobby') resetRound();   // abandon en cours de manche : taches, fumées et ralenti repartent à neuf
     buf.push({ t: performance.now(), s: m }); if (buf.length > 10) buf.shift();
@@ -470,91 +472,30 @@ export default (function () {
   let decorCv = null, decorKey = '', bodyCache = {}, bodyN = 0, potCache = {}, pilRef = null, pilKey = '';
   const pilOf = () => (snap && snap.pil && snap.pil.length ? snap.pil : []);
   const clothR = () => R0v + 14;
+  const LIEUX = creerScenes({ oval, rng, hash2, lumiere }); let lieu = 0, OSC = null;   // scène de la manche (pique-nique, plage, camping) et ses mesures
+  function choisirLieu(m) {                              // déduite du numéro de manche : la même pour tout le monde
+    const k = Math.max(0, (m.round | 0) - 1) % LIEUX.length;
+    if (k === lieu && document.body.getAttribute('data-ptlieu') === SCENES[k].id) return;
+    lieu = k; document.body.setAttribute('data-ptlieu', SCENES[k].id);
+  }
   function ensureDecor() {
     const pil = pilOf(); if (pil !== pilRef) { pilRef = pil; pilKey = JSON.stringify(pil); }   // la clé des piliers n'est recalculée que si le tableau change
-    const key = cv.width + '|' + AR + '|' + R0v + '|' + (A.contrast ? 1 : 0) + '|' + pilKey;
+    const key = cv.width + '|' + AR + '|' + R0v + '|' + (A.contrast ? 1 : 0) + '|' + lieu + '|' + pilKey;
     if (decorCv && key === decorKey) return;
     decorKey = key;
     if (!decorCv) decorCv = document.createElement('canvas');
     decorCv.width = cv.width; decorCv.height = cv.height;
-    const g = decorCv.getContext('2d'), W = AR, c = W / 2, Rc = clothR(), rnd = rng(0x9a7a + Math.round(W));
+    const g = decorCv.getContext('2d'), L = LIEUX[lieu], W = AR, c = W / 2;
+    OSC = { W, c, Rc: clothR(), rnd: rng(0x9a7a + Math.round(W)), pil };
     g.setTransform(cv.width / W, 0, 0, cv.width / W, 0, 0);
-    // 1) herbe : aplat, bandes de tonte, brins, pâquerettes
-    g.fillStyle = K.grass; g.fillRect(0, 0, W, W);
-    g.fillStyle = 'rgba(255,255,255,0.035)'; for (let y = 0; y < W; y += 48) g.fillRect(0, y, W, 24);
-    for (let k = 0; k < 900; k++) { const x = rnd() * W, y = rnd() * W, t = rnd(); g.strokeStyle = t < 0.5 ? 'rgba(20,60,15,0.35)' : 'rgba(150,210,100,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 3, y - 3 - rnd() * 4); g.stroke(); }
-    for (let k = 0; k < 26; k++) {
-      const a = rnd() * Math.PI * 2, d = Rc + 22 + rnd() * (W * 0.42), x = c + Math.cos(a) * d, y = c + Math.sin(a) * d;
-      if (x < 8 || y < 8 || x > W - 8 || y > W - 8) continue;
-      g.fillStyle = '#fbfbf4'; for (let q = 0; q < 6; q++) { const u = q * Math.PI / 3; g.beginPath(); oval(g, x + Math.cos(u) * 3.2, y + Math.sin(u) * 3.2, 2.4, 1.3); g.fill(); }
-      g.fillStyle = '#f0c030'; g.beginPath(); g.arc(x, y, 1.9, 0, Math.PI * 2); g.fill();
-    }
-    // 2) ombre portée de la nappe, puis la nappe : vichy (bandes rouges translucides croisées), tissage, plis
-    g.save(); g.fillStyle = 'rgba(8,24,6,0.45)'; g.beginPath(); g.arc(c + 5, c + 8, Rc + 2, 0, Math.PI * 2); g.fill(); g.restore();
-    g.save(); g.beginPath(); g.arc(c, c, Rc, 0, Math.PI * 2); g.clip();
-    g.fillStyle = K.cream; g.fillRect(c - Rc, c - Rc, Rc * 2, Rc * 2);
-    const q = Rc / 8.5;
-    g.fillStyle = 'rgba(216,72,58,0.52)'; for (let x = c - Rc; x < c + Rc; x += q * 2) g.fillRect(x, c - Rc, q, Rc * 2);
-    for (let y = c - Rc; y < c + Rc; y += q * 2) g.fillRect(c - Rc, y, Rc * 2, q);
-    g.strokeStyle = 'rgba(120,40,30,0.07)'; g.lineWidth = 1; g.beginPath();
-    for (let x = c - Rc; x < c + Rc; x += 3) { g.moveTo(x, c - Rc); g.lineTo(x, c + Rc); }
-    for (let y = c - Rc; y < c + Rc; y += 3) { g.moveTo(c - Rc, y); g.lineTo(c + Rc, y); }
-    g.stroke();
-    for (let k = 0; k < 7; k++) {                                                          // plis du tissu : un sillon sombre bordé d'un reflet
-      const a = rnd() * Math.PI, o = (rnd() - 0.5) * Rc * 1.2, dx = Math.cos(a), dy = Math.sin(a), px = -dy * o, py = dx * o;
-      g.strokeStyle = 'rgba(40,10,0,0.06)'; g.lineWidth = 9; g.beginPath(); g.moveTo(c + px - dx * Rc, c + py - dy * Rc); g.lineTo(c + px + dx * Rc, c + py + dy * Rc); g.stroke();
-      g.strokeStyle = 'rgba(255,255,255,0.10)'; g.lineWidth = 3; g.beginPath(); g.moveTo(c + px - dx * Rc + 4, c + py - dy * Rc + 4); g.lineTo(c + px + dx * Rc + 4, c + py + dy * Rc + 4); g.stroke();
-    }
-    const sh = g.createRadialGradient(c - Rc * 0.2, c - Rc * 0.25, Rc * 0.1, c, c, Rc * 1.05);
-    sh.addColorStop(0, 'rgba(255,248,220,0.14)'); sh.addColorStop(0.7, 'rgba(255,248,220,0)'); sh.addColorStop(1, 'rgba(40,10,0,0.22)');
-    g.fillStyle = sh; g.fillRect(c - Rc, c - Rc, Rc * 2, Rc * 2);
-    g.restore();
-    // ourlet : ruban tomate cousu de points blancs
-    g.lineWidth = 7; g.strokeStyle = K.tomatoDk; g.beginPath(); g.arc(c, c, Rc - 3, 0, Math.PI * 2); g.stroke();
-    g.lineWidth = 4; g.strokeStyle = K.tomato; g.beginPath(); g.arc(c, c, Rc - 3, 0, Math.PI * 2); g.stroke();
-    g.lineWidth = 1.4; g.strokeStyle = 'rgba(255,255,255,0.85)'; g.setLineDash([5, 5]); g.beginPath(); g.arc(c, c, Rc - 3, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-    // 3) piliers : bocal de cornichons, salière, bouchon de moutarde (en couronne, dans l'ordre du serveur)
-    pil.forEach((pl, i) => {
-      const x = pl[0], y = pl[1], r = pl[2], t = i % 3;
-      g.fillStyle = 'rgba(30,10,0,0.3)'; g.beginPath(); g.arc(x + r * 0.22, y + r * 0.3, r * 1.02, 0, Math.PI * 2); g.fill();
-      if (t === 0) {                                                                       // bocal : verre, cornichons, couvercle tomate godronné
-        g.fillStyle = '#cfe9ee'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#7da443'; g.beginPath(); oval(g, x - r * 0.1, y, r * 0.78, r * 0.52); g.fill();
-        g.fillStyle = K.tomato; g.beginPath(); g.arc(x, y, r * 0.74, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = K.tomatoDk; g.lineWidth = 2.2; g.setLineDash([2.2, 2.2]); g.beginPath(); g.arc(x, y, r * 0.74, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-        g.fillStyle = 'rgba(255,255,255,0.45)'; g.beginPath(); g.arc(x - r * 0.25, y - r * 0.28, r * 0.22, 0, Math.PI * 2); g.fill();
-      } else if (t === 1) {                                                                // salière : capuchon chromé, trous
-        g.fillStyle = '#b9bec3'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#f2f4f5'; g.beginPath(); g.arc(x, y, r * 0.82, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#7d848a'; for (let k = 0; k < 7; k++) { const u = k * Math.PI * 2 / 6, d = k === 6 ? 0 : r * 0.36; g.beginPath(); g.arc(x + Math.cos(u) * d, y + Math.sin(u) * d, r * 0.085, 0, Math.PI * 2); g.fill(); }
-        g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.arc(x - r * 0.4, y - r * 0.42, r * 0.17, 0, Math.PI * 2); g.fill();
-      } else {                                                                             // bouteille de moutarde vue du dessus : bouchon jaune et bec
-        g.fillStyle = '#b98a14'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#efc233'; g.beginPath(); g.arc(x, y, r * 0.88, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#c99a1a'; g.beginPath(); g.arc(x, y, r * 0.4, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#fff3a0'; g.beginPath(); g.arc(x, y, r * 0.17, 0, Math.PI * 2); g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.arc(x - r * 0.42, y - r * 0.44, r * 0.16, 0, Math.PI * 2); g.fill();
-      }
-      g.strokeStyle = A.contrast ? '#fff' : 'rgba(40,20,10,0.55)'; g.lineWidth = A.contrast ? 2.4 : 1.2; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+    L.sol(g, OSC); L.nappe(g, OSC); L.coins(g, OSC);
+    pil.forEach((pl, i) => {                             // piliers en couronne, dans l'ordre du serveur
+      L.pilier(g, pl[0], pl[1], pl[2], i % 3);
+      g.strokeStyle = A.contrast ? '#fff' : 'rgba(30,16,8,0.5)'; g.lineWidth = A.contrast ? 2.4 : 1.2; g.beginPath(); g.arc(pl[0], pl[1], pl[2], 0, Math.PI * 2); g.stroke();
     });
-    // 4) coins : panier en osier (haut gauche), pomme (haut droit), pichet de citronnade (bas droit), tranche de pastèque (bas gauche)
-    const cs = W * 0.05, e = W * 0.085;
-    const prop = (x, y, fn) => { if (Math.hypot(x - c, y - c) > Rc + cs * 0.9) fn(x, y); };
-    prop(e, e, (x, y) => { g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.arc(x + 4, y + 6, cs, 0, Math.PI * 2); g.fill(); g.fillStyle = '#a9743a'; g.beginPath(); g.arc(x, y, cs, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#7d5226'; g.lineWidth = 2; for (let k = 1; k < 4; k++) { g.beginPath(); g.arc(x, y, cs * k / 4, 0, Math.PI * 2); g.stroke(); }
-      g.strokeStyle = '#c99457'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - cs, y); g.lineTo(x + cs, y); g.stroke(); g.fillStyle = K.cream; g.fillRect(x - cs * 0.45, y - cs * 0.45, cs * 0.9, cs * 0.9); g.fillStyle = 'rgba(216,72,58,0.6)'; g.fillRect(x - cs * 0.45, y - cs * 0.45, cs * 0.3, cs * 0.9); g.fillRect(x + cs * 0.15, y - cs * 0.45, cs * 0.3, cs * 0.9); });
-    prop(W - e, e, (x, y) => { g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.arc(x + 3, y + 5, cs * 0.6, 0, Math.PI * 2); g.fill(); g.fillStyle = '#c93428'; g.beginPath(); g.arc(x - cs * 0.15, y, cs * 0.52, 0, Math.PI * 2); g.arc(x + cs * 0.15, y, cs * 0.52, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#5d3a1a'; g.fillRect(x - 1.5, y - cs * 0.62, 3, cs * 0.3); g.fillStyle = '#4c9a36'; g.beginPath(); oval(g, x + cs * 0.3, y - cs * 0.5, cs * 0.3, cs * 0.14); g.fill(); g.fillStyle = 'rgba(255,255,255,0.4)'; g.beginPath(); g.arc(x - cs * 0.3, y - cs * 0.15, cs * 0.14, 0, Math.PI * 2); g.fill(); });
-    prop(W - e, W - e, (x, y) => { g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.arc(x + 4, y + 6, cs * 0.75, 0, Math.PI * 2); g.fill(); g.fillStyle = '#e9f3d2'; g.beginPath(); g.arc(x, y, cs * 0.75, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#f2e04a'; g.beginPath(); g.arc(x, y, cs * 0.6, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#d6c22a'; g.lineWidth = 1.4; g.beginPath(); g.arc(x, y, cs * 0.6, 0, Math.PI * 2); g.stroke();
-      for (let k = 0; k < 8; k++) { const u = k * Math.PI / 4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(u) * cs * 0.6, y + Math.sin(u) * cs * 0.6); g.stroke(); } g.fillStyle = '#ffffff'; g.fillRect(x + cs * 0.1, y - cs * 0.9, 3, cs * 0.8); });
-    prop(e, W - e, (x, y) => { g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.arc(x + 3, y + 5, cs * 0.7, 0, Math.PI, true); g.fill(); g.fillStyle = '#2e8b3a'; g.beginPath(); g.arc(x, y, cs * 0.7, 0, Math.PI, false); g.closePath(); g.fill();
-      g.fillStyle = '#ecf3d4'; g.beginPath(); g.arc(x, y, cs * 0.62, 0, Math.PI, false); g.closePath(); g.fill(); g.fillStyle = '#e84a52'; g.beginPath(); g.arc(x, y, cs * 0.55, 0, Math.PI, false); g.closePath(); g.fill();
-      g.fillStyle = '#3a1a14'; for (let k = 0; k < 5; k++) { g.beginPath(); oval(g, x + (k - 2) * cs * 0.2, y + cs * (0.14 + 0.12 * (k % 2)), 1.6, 2.6); g.fill(); } });
-    // 5) vignette douce (le pique-nique est en plein soleil, le bord de l'image un peu moins) + cadre
-    const vg = g.createRadialGradient(c, c, W * 0.42, c, c, W * 0.78); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(6,18,4,0.5)');
+    const vg = g.createRadialGradient(c, c, W * 0.44, c, c, W * 0.78); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, L.vig);
     g.fillStyle = vg; g.fillRect(0, 0, W, W);
-    g.strokeStyle = 'rgba(240,199,104,' + (A.contrast ? 0.7 : 0.3) + ')'; g.lineWidth = 1.5; g.strokeRect(5, 5, W - 10, W - 10);
+    g.strokeStyle = L.cadre + (A.contrast ? 0.7 : 0.3) + ')'; g.lineWidth = 1.5; g.strokeRect(5, 5, W - 10, W - 10);
     g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, W - 4);
   }
 
@@ -582,6 +523,13 @@ export default (function () {
       ctx.restore();
     }
     if (o.scale || o.jolt) { const s = (o.scale || 1) * (1 + (o.jolt || 0) * 0.16); ctx.scale(s, s * (1 - (o.jolt || 0) * 0.1)); }
+    ctx.rotate(a + (o.spin || 0));
+    // pieds qui trottinent (o.pas = distance parcourue, o.vit = allure 0..1) et mains : tendues vers la patate, ou qui balancent
+    const pas = o.pas ? Math.sin(o.pas / 7) * (o.vit || 0) : 0;
+    ctx.fillStyle = B.dark; ctx.beginPath(); for (const s of [-1, 1]) oval(ctx, s * pas * r * 0.72 + r * 0.06, s * r * 0.5, r * 0.44, r * 0.27); ctx.fill();
+    ctx.fillStyle = B.light; ctx.strokeStyle = B.dark; ctx.lineWidth = 1.2; ctx.beginPath();
+    for (const s of [-1, 1]) { const u = o.hot ? 0.62 : 1.25 - s * pas * 0.45, q = r * (o.hot ? 1.16 : 1.06), hx = Math.cos(u) * q, hy = s * Math.sin(u) * q; ctx.moveTo(hx + r * 0.23, hy); ctx.arc(hx, hy, r * 0.23, 0, Math.PI * 2); }
+    ctx.fill(); ctx.stroke(); ctx.rotate(-(a + (o.spin || 0)));
     ctx.fillStyle = B.grad; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
     ctx.rotate(a + (o.spin || 0));
     // bande colorée + motif du siège (identification sans les couleurs)
@@ -592,6 +540,7 @@ export default (function () {
     ctx.fillStyle = B.light; ctx.beginPath(); ctx.arc(0, 0, r * 0.64, 0, Math.PI * 2); ctx.fill();    // calotte claire
     ctx.fillStyle = '#fff'; ctx.strokeStyle = B.dark; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(r * 1.08, 0); ctx.lineTo(r * 0.86, -r * 0.17); ctx.lineTo(r * 0.86, r * 0.17); ctx.closePath(); ctx.fill(); ctx.stroke();   // museau : direction du regard
+    ctx.fillStyle = o.hot ? 'rgba(255,70,40,0.55)' : 'rgba(255,120,110,0.4)'; ctx.beginPath(); for (const s of [-1, 1]) { ctx.moveTo(r * 0.52, s * r * 0.36); ctx.arc(r * 0.4, s * r * 0.4, r * 0.11, 0, Math.PI * 2); } ctx.fill();   // joues
     const ey = r * 0.26, er = o.hot ? r * 0.2 : r * 0.16;                              // yeux : écarquillés (pupille minuscule) quand on porte la patate
     for (const s of [-1, 1]) {
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(r * 0.18, s * ey, er, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = B.dark; ctx.lineWidth = 0.8; ctx.stroke();
@@ -693,7 +642,9 @@ export default (function () {
   // tache de purée : flaque irrégulière (un noyau + gouttes satellites, déterministes d'après la graine) ; reste au sol toute la manche
   function drawStain(s, k) {
     const r = s.r * k, x = s.x, y = s.y, sd = s.seed;
-    ctx.save(); ctx.globalAlpha = 0.94;
+    ctx.save(); ctx.globalAlpha = 0.3; ctx.fillStyle = '#1c0f08'; ctx.beginPath();   // tissu roussi en couronne
+    for (let i = 0; i < 22; i++) { const a = i * Math.PI / 11, d = r * (i % 2 ? 1.28 : 1.75 + hash2(sd, i + 40) * 0.5); if (i) ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); else ctx.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 0.94;
     ctx.fillStyle = K.pureeDk; ctx.beginPath(); ctx.arc(x, y, r * 1.06, 0, Math.PI * 2);
     for (let i = 0; i < 7; i++) { const a = i * 0.9 + hash2(sd, i) * 0.8, d = r * (0.72 + hash2(i, sd) * 0.5), q = r * (0.24 + hash2(sd + i, 1) * 0.2); ctx.moveTo(x + Math.cos(a) * d + q * 1.1, y + Math.sin(a) * d); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, q * 1.1, 0, Math.PI * 2); }
     ctx.fill();
@@ -783,14 +734,14 @@ export default (function () {
     const real = snap; snap = rf.u < 0.5 ? rf.a : rf.b;
     try { scene(now, rf); } finally { snap = real; }
   }
-  const holdFlag = new Array(MAX_SEATS).fill(false);
+  const holdFlag = new Array(MAX_SEATS).fill(false), MARCHE = Array.from({ length: MAX_SEATS }, () => ({ x: 0, y: 0, pas: 0, vit: 0 }));
   function scene(now, rf) {
     const kdt = Math.min(3, Math.max(0.25, (now - (lastFrame || now - 16.7)) / 16.7)); lastFrame = now;
     if (!A.reduceFx && !rf && HS.frozen(now)) return;       // arrêt sur image (70 ms) à chaque explosion : on garde l'image précédente
     const sc = cv.width / AR, c = AR / 2;
     let ox = 0, oy = 0;
     if (shakeMag > 0.3 && !A.reduceFx && !rf) { ox = (Math.random() * 2 - 1) * shakeMag; oy = (Math.random() * 2 - 1) * shakeMag; shakeMag *= 0.86; } else shakeMag = 0;
-    if (ox || oy) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = K.grass; ctx.fillRect(0, 0, cv.width, cv.height); }   // marge peinte avant le décor : la secousse ne laisse plus de liseré de l'image d'avant
+    if (ox || oy) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = LIEUX[lieu].fond; ctx.fillRect(0, 0, cv.width, cv.height); }   // marge peinte avant le décor : la secousse ne laisse plus de liseré de l'image d'avant
     ctx.setTransform(sc, 0, 0, sc, ox * sc, oy * sc);
     const pv = rf ? replayPlayers(rf) : (snap ? viewPlayers(now) : null);
     const pts = (snap && snap.pt) || [];
@@ -803,11 +754,12 @@ export default (function () {
       CAM.update(CPTS, AR, AR, nT >= 3 && nA === 2, A, now); }
     ctx.save(); CAM.apply(ctx);                             // le décor est dans la caméra (sinon pièces et décor se décalent) ; le HUD, le crépuscule et les textes restent dehors
     ensureDecor(); ctx.drawImage(decorCv, 0, 0, AR, AR);
+    LIEUX[lieu].vie(ctx, A.reduceFx ? 0 : now, OSC);
     const R = snap && snap.R ? snap.R : R0v, Rc = clothR(), g0 = rf ? rf.ta + rf.u * (rf.tb - rf.ta) : 0;
     // zone perdue par le rétrécissement : herbe qui reprend la nappe + ruban de chantier tomate et blanc au nouveau bord
     if (R < R0v - 0.5) {
       ctx.save(); ctx.beginPath(); ctx.arc(c, c, Rc + 3, 0, Math.PI * 2); ctx.moveTo(c + R, c); ctx.arc(c, c, R, Math.PI * 2, 0, true);
-      ctx.fillStyle = 'rgba(20,50,12,0.6)'; ctx.fill();
+      ctx.fillStyle = LIEUX[lieu].perdu; ctx.fill();
       let pulse = 0; const age = now - ringPulse; if (age < 1400) pulse = (1 - age / 1400) * (0.6 + 0.4 * Math.sin(age / 60));
       if (pulse > 0 && !A.reduceFx) { ctx.strokeStyle = 'rgba(255,80,50,' + (0.5 * pulse).toFixed(2) + ')'; ctx.lineWidth = 12 + 12 * pulse; ctx.beginPath(); ctx.arc(c, c, R, 0, Math.PI * 2); ctx.stroke(); }
       ctx.lineWidth = 5; ctx.strokeStyle = K.tomato; ctx.beginPath(); ctx.arc(c, c, R, 0, Math.PI * 2); ctx.stroke();
@@ -840,14 +792,15 @@ export default (function () {
       snap.players.forEach(p => { if (!p.playing || !p.alive || !p.hp) return; const v = (pv && pv[p.seat]) || p; drawHalo(v.x, v.y, heatCur[p.seat], now); });
       snap.players.forEach(p => {
         if (!p.playing || !p.alive) return;
-        const v = (pv && pv[p.seat]) || p, col = colSeat(p.seat), va = fin(v.a) ? v.a : 0;
+        const v = (pv && pv[p.seat]) || p, col = colSeat(p.seat), va = fin(v.a) ? v.a : 0, M = MARCHE[p.seat];
+        { const dd = Math.hypot(v.x - M.x, v.y - M.y); if (dd < 40) { M.pas += dd; M.vit += (Math.min(1, dd / (2.2 * kdt)) - M.vit) * Math.min(1, 0.2 * kdt); } M.x = v.x; M.y = v.y; }
         if (!A.reduceFx && !rf) {
           if (p.tb) { ctx.save(); ctx.strokeStyle = 'rgba(255,170,50,0.5)'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); for (let k = -1; k <= 1; k++) { const ax = v.x - Math.cos(va) * (PR + 2) + Math.sin(va) * k * 7, ay = v.y - Math.sin(va) * (PR + 2) - Math.cos(va) * k * 7; ctx.moveTo(ax, ay); ctx.lineTo(ax - Math.cos(va) * 16, ay - Math.sin(va) * 16); } ctx.stroke(); ctx.restore(); lumiere(ctx, v.x, v.y, PR * 2.4, '#ffb347', 0.2); }
           if (p.sh) lumiere(ctx, v.x, v.y, PR * 2.6, '#9fe0ff', 0.2);
           if (p.spr && Math.random() < 0.5 * kdt) puffs.push({ x: v.x - Math.cos(va) * PR, y: v.y - Math.sin(va) * PR + 4, vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.4, born: now, life: 340, r0: 2.4 + Math.random() * 2, col: '226,214,170' });   // poussière de sprint
         }
         const jo = Math.max(0, 1 - (now - joltAt[p.seat]) / 260);
-        drawPawn(p.seat, v.x, v.y, va, PR, { shield: p.sh, turbo: p.tb, imm: p.imm && !p.hp, hot: p.hp, tired: p.ess, jolt: A.reduceFx ? 0 : jo, me: p.seat === mySeat && !over }, now);
+        drawPawn(p.seat, v.x, v.y, va, PR, { shield: p.sh, turbo: p.tb, imm: p.imm && !p.hp, hot: p.hp, tired: p.ess, pas: M.pas, vit: A.reduceFx ? 0 : M.vit, jolt: A.reduceFx ? 0 : jo, me: p.seat === mySeat && !over }, now);
         if (over && wt >= 0 && p.team === wt) { ctx.save(); ctx.strokeStyle = K.gold; ctx.lineWidth = A.contrast ? 3.5 : 2.5; ctx.globalAlpha = A.reduceFx ? 0.9 : 0.5 + 0.4 * Math.sin(now / 180); ctx.beginPath(); ctx.arc(v.x, v.y, PR + 8, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }   // vainqueur(s) auréolé(s) : jamais sur une égalité (winner = -1)
       });
       // patates : dans les mains du porteur (devant lui), ou en vol (passe / chute du ciel)
@@ -915,13 +868,14 @@ export default (function () {
       if (!A.reduceFx && t * 1300 < 260) drawFlash(ctx, b.x, b.y, PR * 2.2, t * 1300 / 260);
       drawBoomStar(b.x, b.y, t, b.seat, false);
     }
+    if (!A.reduceFx) LIEUX[lieu].dessus(ctx, now, OSC);      // ombres de feuilles, mouette, lucioles
     ctx.restore();                                          // fin de la caméra de duel
     // étalonnage jour → crépuscule par-dessus la nappe : seulement au duel final (débord de 24 u : la secousse ne découvre pas de bord clair)
     let duskT = 0;
     if (snap && (snap.gs === 'play' || snap.gs === 'paused' || snap.gs === 'over')) duskT = rf ? duskV : DUEL.t(snap, now, duelAnnonce);   // ralenti : on garde la nuit déjà tombée
     duskV += (duskT - duskV) * Math.min(1, 0.04 * kdt);
     if (duskV < 0.002) duskV = 0;
-    crepuscule(ctx, -24, -24, AR + 48, AR + 48, duskV, { soleil: 'haut', force: A.contrast ? 0.45 : A.reduceFx ? 0.55 : 1 });
+    crepuscule(ctx, -24, -24, AR + 48, AR + 48, duskV, { soleil: LIEUX[lieu].nuit ? false : 'haut', force: (LIEUX[lieu].nuit ? 0.6 : 1) * (A.contrast ? 0.45 : A.reduceFx ? 0.55 : 1) });
     if (dangerK > 0) drawDanger(ctx, AR, AR, dangerK * (A.contrast ? 0.9 : 0.6), A.reduceFx ? 0 : now);   // vignette de danger (fixe sous « réduire les effets » : le pouls dépend de `now`)
     // tic-tac : cadence = chaleur de la patate la plus chaude ; rien en ralenti, en pause ni hors manche
     if (!rf && snap && snap.gs === 'play' && pts.length) ticTac(now, hm, hmx); else if (!rf) tickNext = 0;
@@ -938,7 +892,7 @@ export default (function () {
       ctx.fillStyle = v >= 1 || me.tb ? col : me.ess ? '#e8413a' : 'rgba(251,243,222,0.55)'; ctx.fillRect(x, y, bw * Math.max(0, Math.min(1, v || 0)), bh);
       if (me.spr && !A.reduceFx) { ctx.save(); ctx.globalAlpha = 0.3 + 0.25 * Math.sin(now / 60); ctx.fillStyle = '#fff'; ctx.fillRect(x, y, bw, bh); ctx.restore(); }
       ctx.strokeStyle = A.contrast ? '#fff' : 'rgba(251,243,222,0.6)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, bw - 1, bh - 1);
-      ctx.fillStyle = v >= 1 || me.tb ? col : 'rgba(251,243,222,0.78)'; ctx.font = fnt; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillStyle = v >= 1 || me.tb ? col : 'rgba(251,243,222,0.78)'; ctx.font = fnt; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineJoin = 'round'; ctx.lineWidth = 3.4; ctx.strokeStyle = 'rgba(30,20,12,0.85)'; ctx.strokeText(me.tb ? 'TURBO' : me.ess ? 'ESSOUFFLÉ' : (TOUCH ? 'SPRINT' : 'SPRINT (Maj)'), 0, y - 3);   // lisible sur la serviette claire comme sur le plaid
       ctx.fillText(me.tb ? 'TURBO' : me.ess ? 'ESSOUFFLÉ' : (TOUCH ? 'SPRINT' : 'SPRINT (Maj)'), 0, y - 3);
       const tags = []; if (me.hp) tags.push(['PATATE !', '#e8563f']); if (me.sh) tags.push(['BOUCLIER', PU[0].c]); if (me.tb) tags.push(['TURBO', PU[1].c]); if (me.imm && !me.hp) tags.push(['PROTÉGÉ', '#8fb8d8']);
       if (tags.length) {
@@ -948,7 +902,7 @@ export default (function () {
       ctx.restore();
     }
     // consigne du porteur : en haut, bien visible tant qu'on tient la patate
-    if (me && me.playing && me.alive && me.hp && snap.gs === 'play' && !rf) {
+    if (me && me.playing && me.alive && me.hp && snap.gs === 'play' && !rf && now - holdMsgAt > 2800) {   // (le bandeau « Tu as la patate » occupe la place les premières secondes)
       const f1 = readable(15, cv, AR, 12), txt = teamMode ? 'TOUCHE UN ADVERSAIRE !' : 'TOUCHE QUELQU\'UN !';
       ctx.save(); ctx.font = f1.toFixed(1) + 'px ' + DISP; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
       const pul = A.reduceFx ? 1 : 1 + 0.05 * Math.sin(now / 110), ty = 26 + f1 * 0.3; ctx.translate(c, ty); ctx.scale(pul, pul);
@@ -967,6 +921,7 @@ export default (function () {
       const fsub = readable(14, cv, AR, 10);
       ctx.lineJoin = 'round'; ctx.font = 'bold ' + fsub.toFixed(1) + 'px system-ui, sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,34,12,0.85)';
       const sub = n > 0 ? 'Attention, la patate arrive…' : 'Refile-la !', sy = c + 72 + fsub * 0.45; ctx.strokeText(sub, c, sy); ctx.fillStyle = K.cream; ctx.fillText(sub, c, sy);
+      const fl = readable(22, cv, AR, 14), nl = SCENES[lieu].i + ' ' + SCENES[lieu].nom; ctx.font = fl.toFixed(1) + 'px ' + DISP; ctx.lineWidth = 6; ctx.strokeText(nl, c, c - 96); ctx.fillStyle = K.gold; ctx.fillText(nl, c, c - 96);   // le lieu de la manche
     }
     if (snap && (snap.gs === 'lobby' || snap.gs === 'paused')) {
       ctx.fillStyle = 'rgba(10,24,6,0.6)'; ctx.fillRect(0, 0, AR, AR); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

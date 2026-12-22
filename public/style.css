@@ -781,6 +781,19 @@ body.game-patate button.primary, body.game-patate .bar>button.primary{ backgroun
   box-shadow:0 2px 0 #5d160e,0 8px 18px -8px rgba(232,86,63,.85); }
 body.game-patate .logo{ letter-spacing:.06em; background:linear-gradient(92deg,#fbf3de,#f0c768 50%,#e8563f); -webkit-background-clip:text; background-clip:text; filter:drop-shadow(0 2px 1px rgba(0,0,0,.55)); }
 body.game-patate .shead{ border-bottom-color:rgba(232,86,63,.36); }
+/* le fond de page suit la scène de la manche (data-ptlieu posé par le client ; « prairie » = le fond ci-dessus) */
+body.game-patate[data-ptlieu=plage]:not(.flat)::before{ background:
+  radial-gradient(40vw 34vw at 88% 0%, rgba(255,240,190,.34), transparent 62%),
+  repeating-linear-gradient(174deg, rgba(255,255,255,.09) 0 3px, transparent 3px 5vh),
+  linear-gradient(180deg,#0f5c78 0,#1b8597 24%,#58b5ae 33%,#bfa36a 34.5%,#a5854c 60%,#6d5228); }
+body.game-patate[data-ptlieu=camping]:not(.flat)::before{ background:
+  radial-gradient(9vw 9vw at 84% 13%, rgba(240,244,255,.9) 0 34%, rgba(200,214,255,.16) 36%, transparent 70%),
+  radial-gradient(50vw 40vw at 16% 104%, rgba(255,138,54,.3), transparent 66%),
+  radial-gradient(circle at 20% 30%, rgba(255,255,255,.75) 0 1px, transparent 1.6px) 0 0/170px 130px,
+  radial-gradient(circle at 70% 60%, rgba(255,255,255,.5) 0 1px, transparent 1.5px) 40px 20px/230px 190px,
+  linear-gradient(180deg,#0a1230,#16223a 48%,#14241f 72%,#0b1512); }
+body.playing.dock.game-patate[data-ptlieu=plage] .stage{ --amb:#4a3818; background-image:radial-gradient(60% 45% at 50% 50%, rgba(255,236,170,.12), transparent 70%); }
+body.playing.dock.game-patate[data-ptlieu=camping] .stage{ --amb:#0a1220; background-image:radial-gradient(60% 45% at 50% 60%, rgba(255,150,70,.1), transparent 70%); }
 body.game-patate:not(.flat) canvas{ box-shadow:0 16px 50px rgba(0,0,0,.6),0 0 0 3px #7d2a1c inset,0 0 46px -6px rgba(255,236,170,.2); }
 
 /* ---------- 🏁 MICRO MACHINES — salle de jeux (voitures-jouets, damier d'arrivée, jaune et rouge de boîte de jouets) ---------- */
