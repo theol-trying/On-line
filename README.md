@@ -1,12 +1,13 @@
 # 🎮 Plateforme multijeux en ligne
 
-**9 jeux multijoueur temps réel** dans un hub commun : 🏓 Pong · 🟦 Tron · 🟫 Tanks · 🎈 Bomberman · 🟩 Snake · 🥋 Sumo · ⚽ Foot · 🥔 Patate chaude · 🏁 Micro Machines.
+**10 jeux multijoueur temps réel** dans un hub commun : 🏓 Pong · 🟦 Tron · 🟫 Tanks · 🎈 Bomberman · 🟩 Snake · 🥋 Sumo · ⚽ Foot · 🥔 Patate chaude · 🏁 Micro Machines · ⛳ Mini-golf.
 
 | Jeu | Joueurs | Pourquoi ce plafond |
 |---|---|---|
 | Pong · Tron · Snake · Sumo · Foot · Patate chaude | **2 à 10** (Snake dès 1) | Géométrie et grilles générées : elles s'adaptent au nombre de participants |
 | Tanks · Bomberman | **2 à 10** (Bomberman dès 1) | La carte grandit avec le nombre de joueurs (21 blocs, 19 cases à 10) |
 | Micro Machines | **1 à 10** | Course de voitures-jouets sur 12 circuits (tables, billard, plateau de jeu, circuits-jouets, jardin, salle de bain, chambre d'enfant, bac à sable, table de Noël) tirés au hasard ou en Grand Prix (une course par circuit, points au classement), dans les deux sens, avec objets à ramasser : la grille de départ en accueille 10 |
+| Mini-golf | **1 à 10** | 20 trous dans quatre mondes (jardin, crique, banquise, station spatiale) ; tout le monde joue en même temps, sans attendre son tour |
 
 L'arène grandit automatiquement avec le nombre de participants (bots compris).
 Serveur Node.js **autoritatif**, **zéro dépendance npm**, **aucun fichier binaire** hormis les morceaux de musique (graphismes dessinés au canvas, bruitages synthétisés en WebAudio par une boîte à sons partagée, écoutables sur /sons.html ; une musique de menu et une de partie par jeu, en mp3 sans métadonnées).
@@ -42,7 +43,7 @@ public/app.js        Shell client : réseau, lobby, réglages, avatars, tournoi,
 public/fiche.js      Fiche joueur : statistiques, badges, records de tour
 public/music.js      Moteur de musique partagé (morceaux en fichiers, musique générée en repli)
 public/piste.js      Lecteur des morceaux : un seul contexte audio pour toute la page, boucles en fondu
-public/music/        Les 18 morceaux (menu + partie pour chaque jeu)
+public/music/        Les 18 morceaux (menu + partie ; le Mini-golf a une musique générée)
 ```
 
 **Ajouter un jeu** : créer `games/<id>/server.js` + `public/games/<id>/{client.js,shared.js}`, puis l'importer dans l'objet `GAMES` de `hub.js`. Rien d'autre.

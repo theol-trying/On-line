@@ -1,4 +1,4 @@
-// VITRINE DU LOBBY — les 6 jeux présentés en cartes animées (remplace les onglets texte de #gamemenu).
+// VITRINE DU LOBBY — les jeux présentés en cartes animées (remplace les onglets texte de #gamemenu).
 //
 // Chaque carte reste un <button class="gtab" data-id="…"> : le clic, l'état .on, le grisage non-game-master
 // (body.not-gm #gamemenu .gtab:not(.on)) et les polices par jeu (#gamemenu .gtab[data-id=…]) continuent de

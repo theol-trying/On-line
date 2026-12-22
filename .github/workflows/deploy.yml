@@ -12,7 +12,7 @@
 #      et l'auto-déploiement natif n'attend pas les tests).
 #
 # Tant que le secret n'existe pas, ce workflow ne fait rien et ne casse rien.
-# Le déploiement n'est déclenché QUE si npm test passe (test de fumée des 9 jeux + fins de manche).
+# Le déploiement n'est déclenché QUE si npm test passe (test de fumée des 10 jeux + fins de manche).
 name: deploy
 on:
   push:

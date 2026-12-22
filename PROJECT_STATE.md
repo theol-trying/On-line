@@ -3,7 +3,7 @@
 > Dossier : `Documents\PONG\pong-line\` (source unique de vérité).
 > **Plateforme multijeux** : un hub Node.js **autoritatif** sert plusieurs jeux sélectionnables ;
 > **une seule partie active à la fois** (jeu choisi dans un lobby commun).
-> **Jeux : Pong · Tron · Tanks · Bomberman · Snake · Sumo · Foot · Patate chaude · Micro Machines.** **Zéro dépendance** (WebSocket implémenté à la main). Un appareil par joueur.
+> **Jeux : Pong · Tron · Tanks · Bomberman · Snake · Sumo · Foot · Patate chaude · Micro Machines · Mini-golf.** **Zéro dépendance** (WebSocket implémenté à la main). Un appareil par joueur.
 > **En production** : GitHub `theol-trying/On-line` → **Render** (HTTPS/`wss://`) + **Upstash Redis** (classement + avatars).
 > Consignes projet permanentes : **zéro dépendance npm, zéro build, aucun fichier binaire** ; secrets via `process.env` uniquement.
 > L'assistant gère **git** (commit + push) depuis septembre 2026, et **Node est installé depuis le 21/09/2026** :
@@ -45,7 +45,7 @@ public/games/<id>/client.js   Module client du jeu : init/onState/onMessage/onLb
 public/music.js               Moteur de musique PARTAGÉ : thème + intensité par jeu ; délègue aux fichiers si THEME.piste
 public/piste.js               Lecteur des morceaux en fichiers (un AudioContext pour toute la page, boucle en fondu, climax)
 public/pistes.js              Table des morceaux (nom = empreinte, points de boucle) + calcul de position (pur, testé)
-public/music/                 Les 18 mp3 (menu + partie × 9 jeux), sans métadonnées, servis en cache immutable
+public/music/                 Les 18 mp3 (menu + partie × 9 jeux ; le Mini-golf a une musique synthétisée), sans métadonnées, servis en cache immutable
 outils/                       Hors site : importer-musique.mjs (nettoie + nomme), points-de-boucle.js (console navigateur)
 public/app.js          SHELL client : réseau (WS+token), pseudo, menu de jeux, accessibilité, panneaux modaux,
                        import dynamique du module actif + délégation (tampon des messages le temps du chargement)
@@ -563,6 +563,35 @@ peu lisible, bonus/malus et terrains à effets sélectionnables au menu.
     sur l'écran de fin, « Course suivante (k/n) » / « Nouveau Grand Prix », podium au classement de la série.
   - Classement : la colonne ⏱ montre le record du tour du circuit affiché (par version du tracé). Aide : la liste des
     circuits est générée à partir des définitions (`#mmHelpCircuits`).
+## Jeu : MINI-GOLF  (`golf`, 1–10, tickHz 30) — ajouté le 22/12
+- **Principe** : tout le monde putte **en même temps** sur le même trou (aucune attente de tour) ; dès que sa balle s'arrête, on
+  rejoue. Une manche = 3, 6 ou 9 trous. 60 s par trou (`TROU_S`), 10 coups au plus (`MAXC`) ; quand la moitié des **humains**
+  a fini, il reste 20 s (`DELAI_S`) — les bots ne pressent personne ; plus d'humain en jeu : 10 s pour les bots (`BOTS_S`).
+  Trou non terminé = `penalite(coups, par)` = max(coups + 2, par + 3). Entre deux trous : carte des scores 5 s.
+- **Deux règles** (bouton 🔢, message `formule`) : **coups** (total le plus bas ; à égalité, le plus rapide) ou **course** (points
+  selon l'ordre d'arrivée dans le trou). `bonus` = **chocs** : les balles se cognent (une balle poussée à l'eau est replacée sans coup
+  de pénalité). `circuit` = parcours (0 hasard, 1 à 4, 5 grand mélange) · `laps` = nombre de trous. Le hub garde ces noms de
+  messages communs à Micro Machines : ce sont eux qui sont dans `GM_ONLY`.
+- **Fichiers partagés serveur ↔ client** (`public/games/golf/`) : `shared.js` (constantes), `parcours.js` (20 trous = données pures,
+  format décrit en tête), `physique.js` (aucun DOM, aucun hasard). Le serveur roule les balles avec, les bots réfléchissent avec,
+  et le client trace la **ligne de visée** avec : elle dit donc vrai, rebonds et obstacles mobiles compris.
+- **Éléments de parcours** : sable, glace, eau / vide (+1 coup, retour au point de frappe), pentes, tapis turbo, ponts, moulins et
+  navettes mobiles, champignons, tuyaux, astres qui attirent ou repoussent.
+- **Ajouter ou retoucher un trou** : une ligne dans `TROUS`, puis `node outils/verifier-golf.mjs [n°…]` (départ et trou dégagés,
+  chemin existant, 12 parties de bots par trou, par crédible). Inclus dans `npm test`.
+- **Bots** (`games/golf/bots.js`) : ils essaient 16 / 36 / 70 coups « dans leur tête » (14 simulations par tick au plus, tous bots
+  confondus, ~0,05 ms chacune), jouent le meilleur avec la maladresse de leur niveau (angle et force).
+- **Protocole** : `tir {a, p}` (angle, force 0..1) + messages communs. Snapshot : `ti, trous, ht, tl, ph (1 carte, 2 fin), ct, opt` ;
+  joueurs `x, y, st (0 arrêtée, 1 roule, 2 fini, 3 à l'eau), c, cs[], tot, pts, hio, bir`.
+- **Commandes** : lance-pierre à la souris ou au doigt (n'importe où sur le terrain), ← → + Espace maintenu, joystick (tirer en
+  arrière puis relâcher ; un appui interrompu — `touchcancel`, page quittée — ne frappe pas : 4ᵉ argument `annule` de `joyAna`).
+- **Client** : `decor.js` (quatre mondes : Jardin, Crique, Banquise, Station ; le green est cuit une fois, seuls drapeau, eau,
+  mobiles et petite vie s'animent), bandeau du trou, carte des scores, podium. Musique **synthétisée** (pas de mp3, donc pas de
+  `piste`) ; le bloc « musiques » du test de fumée ne porte que sur les 9 autres jeux.
+- **Classement** : `{games, wins, coups, trous, hio (trous en un), birdies}` ; rien n'est inscrit en solo (entraînement).
+- **Mode triche** : le trou attire la balle du game master (`aimanter`).
+- **Pas encore joué à plusieurs humains.**
+
 ## ZQSD / WASD dans tous les jeux (25/09)
 Les 7 jeux lisent le clavier par `e.code` (position PHYSIQUE) : `KeyW`/`KeyA` sont les touches Z/Q d'un clavier
 AZERTY, donc ZQSD marchait déjà en AZERTY. `KeyZ`/`KeyQ` ajoutés partout : Z Q S D marche aussi sur un clavier réglé
@@ -590,7 +619,7 @@ en QWERTY, et W A S D reste valable. Textes d'aide mis à jour (« Z Q S D (W A 
     son siège part tout de suite) et les autres reçoivent une note. Expulsée (0) : elle peut revenir tout de suite ;
     bannie : ses reconnexions (même jeton → même identité) sont refusées jusqu'à la fin (`exclus`). Client : `coupure =
     'exclu'`, pas de reconnexion automatique (« touche ici pour revenir / réessayer »). `kickbot { seat }` → `game.onKick`
-    (9 jeux) : le bot sort de la manche comme un joueur qui part, et `botCount` baisse d'un.
+    (tous les jeux) : le bot sort de la manche comme un joueur qui part, et `botCount` baisse d'un.
   · **Pause** (`gererPause` du hub : le message `pause` des jeux n'arrive plus directement au jeu) : un joueur met en pause
     UNE fois par manche (`pausesFaites`, vidé au lancement de chaque manche ; sinon `denied` `why: 'pause1'`) et ne reprend que
     SA pause (`pauseDe` ; sinon `why: 'reprise'`) ; le game master met en pause sans limite et reprend n'importe quelle pause.
@@ -665,7 +694,7 @@ en QWERTY, et W A S D reste valable. Textes d'aide mis à jour (« Z Q S D (W A 
     la rangée de boutons, et la liste des joueurs démarre sous elle (`--bandR`, posé par `caleTour()` d'après sa hauteur réelle).
   · **Une ligne par joueur (22/12)** : `tour.lignes` (identité, plus le pseudo). Sans pseudo → « Joueur 1 », « Joueur 2 » (avant : jamais
     classés) ; pseudos identiques → « Zoé (2) » (avant : points cumulés) ; onglet fermé puis rouvert → on retrouve sa ligne à son
-    pseudo. (Le retrait des jeux à 8 places, `ecarterTropPetits`, a disparu : les 9 jeux en ont 10.)
+    pseudo. (Le retrait des jeux à 8 places, `ecarterTropPetits`, a disparu : les 10 jeux en ont 10.)
   · **Tournoi sur mesure (22/12)** : 🏆 ouvre `#tourCfg` (jeux cochés, nombre de manches 1 à 20, retenus dans `pong-lan-tournoi`), message
     `{t:'tour', jeux:[ids], n}` ; un jeu ne revient que quand tous les autres sont passés (`ordreTour`). **Départ automatique** :
     8 s de salon par manche (`tour.depart`, `lancerManche`), remises à 8 s si l'hôte touche un réglage, sans « Prêt » (la barre
@@ -1616,6 +1645,25 @@ aucune collision, aucune taille de pièce n'a changé.** Tout l'animé est coup�
 - Les villes sont des SVG **générés** (immeubles, fenêtres, toits néon, antennes, pistes) puis écrits en data URI dans
   `style.css` : du texte, aucun fichier binaire.
 - **Non vérifié** : iPhone, option « contraste élevé ».
+
+## Lot « décors qui changent » (22 décembre 2026)
+Purement visuel : aucune règle, aucune hitbox, aucun message de plus (seul ajout au réseau : `round` dans le snapshot de Pong). Le décor
+se déduit du **numéro de manche**, donc il est le même pour tout le monde. Partout : règle de lecture écrite en tête du fichier (le sol
+reste discret), animation coupée par « Réduire les effets », décor simplifié en contraste renforcé, thèmes Rétro CRT et Clair intacts.
+| Jeu | Fichier | Ce qui change |
+|---|---|---|
+| Pong | `pong/bornes.js` | 4 bornes d'arcade : synthwave, aquarium, flipper, station orbitale |
+| Tron | `tron/secteurs.js` | 4 secteurs aux sols différents, paquets de données qui filent sur la grille |
+| Snake | `snake/saisons.js` | été, automne, hiver, printemps ; sillon laissé au sol par les serpents |
+| Patate chaude | `patate/scenes.js` | pique-nique, plage, camping de nuit ; pions avec mains et pieds |
+| Micro Machines | `micro/voitures.js` | 10 modèles de voitures (un par siège), portique de départ |
+| Sumo | `sumo/client.js` | vrais lutteurs vus de dessus : pieds, mawashi, bras animés, chignon |
+| Foot | `foot/client.js` | footballeurs détaillés (10 coiffures), 4 tontes de pelouse |
+| Tanks | `tank/meteo.js` | une manche sur deux : tempête de sable, blizzard, orage, averse ; carcasses calcinées |
+| Bomberman | `bomb/tenues.js` | tenues, bombes et feu propres à chaque carte (pâtissiers, pirates, sorciers) |
+
+Dessin d'une image, 5 à 10 participants, PC : 0,9 à 3 ms de médiane selon le jeu. **iPhone non mesuré.** L'accueil passe à 5 + 5 cartes sur PC,
+4 + 4 + 2 sur téléphone.
 
 ## Limites connues (assumées)
 - ~~Prédiction locale de sa raquette~~ **FAIT (23/09)** — voir « Prédiction locale (Pong) ».

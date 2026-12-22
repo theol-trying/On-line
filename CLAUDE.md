@@ -28,7 +28,7 @@ tenir à jour quand l'architecture ou les règles d'un jeu changent.
   mémoire** → une seule instance Render.
 - **Ajouter un jeu** = `games/<id>/server.js` + `public/games/<id>/{client.js,shared.js}`,
   puis l'enregistrer dans l'objet `GAMES` de `hub.js` — c'est le minimum pour qu'il tourne.
-  Pour une identité complète comme les 9 jeux actuels (le Sumo sert de modèle ; le Foot, ajouté le 25/09, la Patate chaude, le 30/09, et Micro Machines, le 22/10, l'ont suivi) :
+  Pour une identité complète comme les 10 jeux actuels (le Sumo sert de modèle ; le Foot, ajouté le 25/09, la Patate chaude, le 30/09, Micro Machines, le 22/10, et le Mini-golf, le 22/12, l'ont suivi) :
   racine `#<id>-root` dans `index.html` (canvas dans un `.stage`), `body.game-<id>` + onglet + fond
   plein écran dans `style.css`, `setGameSkin`/`GAME_SUB`/`GAME_TITLE`/`CELEB` dans `app.js`, `CARTES`
   dans `joystick.js`, un `jouer('<id>', …)` dans `test/smoke.mjs`, une fiche dans `PROJECT_STATE.md`.
@@ -86,14 +86,23 @@ tenir à jour quand l'architecture ou les règles d'un jeu changent.
   Tout circuit nouveau ou retouché passe `node outils/verifier-circuits.mjs <id>` (géométrie + courses de bots dans les deux
   sens) et se regarde sur `/circuits.html?id=<id>` (options en tête de la page). Un tracé modifié prend `v: n + 1` : les
   records de tour sont rangés par `id@v`, l'ancien record ne vaut plus.
+- **Trous du Mini-golf** : une ligne par trou dans `public/games/golf/parcours.js` (format en tête), puis
+  `node outils/verifier-golf.mjs [n°…]`. `physique.js` est commun au serveur, aux bots et à la ligne de visée : jamais de hasard ni
+  de DOM dedans, sinon la ligne ment.
+- **Décors qui changent à chaque manche** (`bornes.js`, `secteurs.js`, `saisons.js`, `scenes.js`, `meteo.js`…) : déduits du numéro de
+  manche du snapshot, purement visuels, un fichier par jeu. Sol discret, rien qui ressemble à un objet de jeu ; tout s'éteint avec
+  « Réduire les effets » et se simplifie en contraste renforcé.
 
 ## Lancer et tester
 
 ```
-npm test                      # smoke.mjs (9 jeux, vrais clients WebSocket), fins-de-manche.mjs, bomberman-coincement.mjs, salle.mjs, sons.mjs, verifier-circuits.mjs — AVANT CHAQUE PUSH
+npm test                      # smoke.mjs (10 jeux, vrais clients WebSocket), fins-de-manche.mjs, bomberman-coincement.mjs, salle.mjs, sons.mjs, verifier-circuits.mjs, verifier-golf.mjs — AVANT CHAQUE PUSH
 node server.js                # :3000, ou preview_start via .claude/launch.json
 HUB_TRACE=1 node server.js    # journalise chaque diffusion
 ```
+
+En local, les suites se lancent **en parallèle** (~1 min 30 au lieu de ~6) : elles sont indépendantes, et le test de fumée se coupe en
+trois avec `SMOKE_PARTIE=jeux1|jeux2|salon` et un `SMOKE_PORT` différent chacune. `FINS_JEUX=golf` ne rejoue qu'un jeu des fins de manche.
 
 `npm test` (`test/smoke.mjs`, zéro dépendance) démarre le serveur sur le port 3999, joue une
 manche dans chaque jeu et vérifie : pas de plantage, l'état « play » atteint, la reconstitution

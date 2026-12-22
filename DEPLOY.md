@@ -6,8 +6,8 @@
 
 ## Mise en ligne au quotidien (depuis le 28/10/2026)
 
-Un `git push` sur `main` lance `.github/workflows/deploy.yml` : GitHub exécute `npm test` (9 jeux, fins de manche, sons,
-12 circuits), puis appelle le **Deploy Hook** de Render. Des tests en échec = pas de mise en ligne.
+Un `git push` sur `main` lance `.github/workflows/deploy.yml` : GitHub exécute `npm test` (10 jeux, fins de manche, sons,
+12 circuits, 20 trous de golf), puis appelle le **Deploy Hook** de Render. Des tests en échec = pas de mise en ligne.
 
 - Secret GitHub **`RENDER_DEPLOY_HOOK`** (dépôt → Settings → Secrets and variables → Actions) = l'URL copiée dans Render →
   Settings → Deploy Hook.
@@ -17,7 +17,7 @@ Un `git push` sur `main` lance `.github/workflows/deploy.yml` : GitHub exécute 
   `?admin=<clé>` l'enregistre sur l'appareil et fait apparaître le bouton « 👑 Game master » et la boîte Admin des Réglages.
 
 > ⚠️ **Dossier unique** : ce dépôt est la **seule source de vérité** (fusion des anciens `pong-lan` + `pong-line`).
-> Il contient les 9 jeux, les skins, et l'adaptation en ligne (Upstash + `wss://`).
+> Il contient les 10 jeux, les skins, et l'adaptation en ligne (Upstash + `wss://`).
 > Ne garde qu'**un seul dossier** pour éviter les divergences.
 
 ## Adaptation « en ligne » déjà intégrée

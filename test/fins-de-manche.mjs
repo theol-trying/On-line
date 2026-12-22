@@ -370,7 +370,7 @@ async function jouerJeu(id, rapport) {
 }
 
 /* =====================================================================================================
-   4. Les 9 jeux
+   4. Les 10 jeux (FINS_JEUX=golf,pong pour n'en rejouer que certains)
    ===================================================================================================== */
 console.log('Fins de manche — ' + IDS.length + ' jeux, bots, équipes, départs, pauses (graine ' + SEED + ')');
 for (const id of IDS) {
@@ -386,7 +386,7 @@ for (const id of IDS) {
 }
 
 /* =====================================================================================================
-   4b. Match en N manches branché dans les 9 jeux (games/match.js + message `match`)
+   4b. Match en N manches branché dans les 10 jeux (games/match.js + message `match`)
    Une salle (1 humain + bots) joue des manches jusqu'à ce qu'un match soit gagné et on vérifie, à chaque manche :
    • le message `match` n'agit que dans le lobby / sur l'écran de fin (ignoré en pleine manche) ;
    • le vainqueur d'une manche gagne exactement +1 (jamais compté deux fois) ; une manche nulle n'avance rien ;

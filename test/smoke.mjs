@@ -524,13 +524,18 @@ if (!await demarrerServeur()) {
 }
 console.log('✓ serveur démarré');
 
+// SMOKE_PARTIE=jeux1 | jeux2 | salon : une partie seulement, pour lancer les trois en parallèle (un SMOKE_PORT chacune) ; sans elle, tout s'enchaîne
+const PARTIE = process.env.SMOKE_PARTIE || '', fait = p => !PARTIE || PARTIE === p;
 const cadences = {};
+if (fait('jeux1')) {
 cadences.pong = await jouer('pong', 4, { arene: { lire: s => s.aw + 'x' + s.ah, valeur: '630x630' }, ratioRaquette: 0.25, allege: true });
 await jouer('pong', 10, { arene: { lire: s => s.aw + 'x' + s.ah, valeur: '1020x1020' }, ratioRaquette: 0.25 });
 cadences.tron = await jouer('tron', 10, { arene: { lire: s => 'grille ' + s.gw, valeur: 'grille 92' } });
 cadences.snake = await jouer('snake', 10, { arene: { lire: s => 'grille ' + s.gw, valeur: 'grille 58' } });
 cadences.tank = await jouer('tank', 10, { arene: { lire: s => 'grille ' + s.ag, valeur: 'grille 21' } });
 cadences.bomb = await jouer('bomb', 10, { arene: { lire: s => 'grille ' + s.gw, valeur: 'grille 19' } });
+}
+if (fait('jeux2')) {
 cadences.foot = await jouer('foot', 10, { arene: { lire: s => 'arène ' + s.ar + ' · ' + (s.geo && s.geo.e ? s.geo.e.length : 0) + ' côtés', valeur: 'arène 1123 · 10 côtés' } });   // un côté (une cage) par joueur
 cadences.sumo = await jouer('sumo', 10, { arene: { lire: s => 'arène ' + s.ar, valeur: 'arène 1080' } });   // k = 1.8 → 600 × 1.8
 // Micro : circuit tiré au sort par défaut (« hasard ») ; seul son identifiant voyage, le nombre de portes doit être celui de shared.js
@@ -538,6 +543,8 @@ const circuitVu = s => CIRCUITS.some(d => d.id === s.circuit) && circuitParId(s.
 cadences.micro = await jouer('micro', 10, { arene: { lire: s => circuitVu(s) + ' · choix ' + s.choix + ' · ' + s.laps + ' tours · ' + s.formule, valeur: 'circuit connu · choix hasard · 3 tours · course' } });
 cadences.patate = await jouer('patate', 10, { arene: { lire: s => 'arène ' + s.ar + ' · ' + (s.pil || []).length + ' piliers · R ' + Math.round(s.R0), valeur: 'arène 1123 · 5 piliers · R 532' } });   // k = 1.56 → 720 × 1.56 ; rayon utile = 1123/2 − 30
 cadences.golf = await jouer('golf', 10, { arene: { lire: s => 'terrain ' + s.ar + ' · ' + s.trous.length + ' trous · trou ' + (s.ti + 1), valeur: 'terrain 840 · 3 trous · trou 1' } });
+}
+if (fait('salon')) {
 await arriveeEnCours();
 await protections();
 await robustesse();
@@ -546,6 +553,7 @@ await musique();
 await complements();
 await terrainsFoot();
 await matchEnN();
+}
 
 console.log('\n▶ état final du serveur');
 ok('le serveur a survécu à tous les jeux', serveurVivant(), srvSorti !== null ? 'sorti avec le code ' + srvSorti : '');
