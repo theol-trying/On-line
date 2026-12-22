@@ -439,14 +439,14 @@ async function complements() {
   // 2. Bots retirés hors partie : le spectateur prend un de leurs sièges (avant : il restait dehors jusqu'à la manche suivante)
   const h = client('HoteT'); await h.ouvert; await wait(300);
   h.envoie({ t: 'pick', id: 'tank' }); await wait(400);
-  for (let i = 0; i < 7; i++) { h.jeu({ t: 'bots' }); await wait(40); }   // 1 humain + 7 bots = les 8 sièges
+  for (let i = 0; i < 9; i++) { h.jeu({ t: 'bots' }); await wait(40); }   // 1 humain + 9 bots = les 10 sièges
   await wait(200);
   h.jeu({ t: 'start' }); await attendre(() => h.dernier && h.dernier.gs === 'countdown', 2000);
   const sp = client('Specta'); await sp.ouvert; await wait(500);
   const roleSp = () => { const p = h.room && h.room.players.find(x => x.id === sp.moi); return p ? p.role : '?'; };
   const avant = roleSp();
   h.jeu({ t: 'abort' }); await wait(400);
-  h.jeu({ t: 'bots' }); await wait(500);                                  // 7 → 0 bot
+  h.jeu({ t: 'bots' }); await wait(500);                                  // 9 → 0 bot
   ok('un bot retiré hors partie libère son siège pour le spectateur', avant === 'spectator' && roleSp() === 'player',
     'rôle ' + avant + ' → ' + roleSp());
   h.ws.close(); sp.ws.close(); await wait(400);

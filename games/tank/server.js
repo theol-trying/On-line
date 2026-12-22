@@ -816,15 +816,22 @@ export function createTank(room) {
   function tick_() { for (const p of players) if (p.member) p.name = p.member.name || p.name || ''; update(); return snapshot(); }
 
   fullReset();
+  // Joueur absent (le hub décide, cf. surveillerAbsents) : un bot tient son siège jusqu'à son retour, touches relâchées dans les
+  // deux sens. p.bot vrai avec un p.member : ni classement ni points de tournoi pour cette manche, s'il ne revient pas.
+  function onAbsent(seat, v) {
+    const p = Number.isInteger(seat) ? players[seat] : null; if (!p || !p.member || !p.playing || !p.alive) return false;
+    p.bot = !!v; p.inputs = { left: false, right: false, fwd: false, back: false, fire: false };
+    return true;
+  }
   function onKick(seat) {                              // le game master (clé admin) exclut un BOT : sortie comme un départ, un bot de moins ensuite
-    const p = Number.isInteger(seat) ? players[seat] : null; if (!p || !p.bot) return;
+    const p = Number.isInteger(seat) ? players[seat] : null; if (!p || !p.bot || p.member) return;   // p.member : joueur absent remplacé, pas un vrai bot
     if (botCount > 0) botCount--;
     if (!p.playing || !(gameState === 'play' || gameState === 'countdown' || gameState === 'paused')) return;
     if (p.alive) { p.alive = false; p.elimTick = tick; p.place = nParts - deaths; deaths++; }
     if (gameState === 'play' && aliveTeams().size <= 1) endRound();
   }
 
-  return { onJoin, onLeave, onRename, onMessage, onKick, tick: tick_, isIdle: editable };
+  return { onJoin, onLeave, onRename, onMessage, onKick, onAbsent, tick: tick_, isIdle: editable };
 }
 
 export default { meta: { id: GID, name: 'Tanks', min: 2, max: 10, tickHz: TICK_HZ, desc: 'Combat de tanks — 2 à 10 · murs destructibles, power-ups, mines, FFA/équipes, manches' }, create: createTank };

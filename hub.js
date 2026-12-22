@@ -2,7 +2,8 @@
 // Une seule partie active à la fois (les joueurs choisissent le jeu dans le lobby quand la salle est libre).
 import crypto from 'crypto';
 import { attachWebSocket, wsFrame } from './ws.js';
-import { lbMsg, dirtyGames, anyDirty, clearDirty, reset, getAvatar, setAvatar, dailyMsg, dailyChanged, resetDaily } from './leaderboard.js';
+import { lbMsg, dirtyGames, anyDirty, clearDirty, reset, getAvatar, setAvatar, dailyMsg, dailyChanged, resetDaily, board, save, markDirty } from './leaderboard.js';
+import { creerPronos } from './games/pronos.js';
 import pong from './games/pong/server.js';
 import tron from './games/tron/server.js';
 import tank from './games/tank/server.js';
@@ -23,7 +24,8 @@ let members = [];                             // membres connectés { id, name, 
 const identities = new Map();                 // token -> { id, name, rang }  (reprise après coupure ; rang = ordre d'arrivée)
 let idSeq = 1;
 let loop = null, curHz = 0, wasIdle = true;
-let tour = null;                               // tournoi : { order:[ids mélangés], idx, lignes:[{id,nom,n,pts}], wait (ticks avant le jeu suivant) }
+// Tournoi : { order:[ids], idx, lignes:[{id,nom,n,pts}], wait (ticks avant le jeu suivant), depart (ms : heure du départ automatique, 0 = aucun) }
+let tour = null;
 let dailyOn = false;                           // « Défi du jour » : cartes déterministes (Tanks/Bomberman) — réglage de plateforme, game master only
 const chatLog = [];                            // 20 derniers messages du mini-chat (contexte pour un arrivant)
 const CHAT_MAX = 20;
@@ -74,10 +76,12 @@ const room = {
   send(m, obj) { if (m && m.conn.readyState === 1) m.conn.send(JSON.stringify(obj)); },
 };
 
+const VITE = process.env.SALLE_VITE ? 0.1 : 1;  // test/salle.mjs seulement (variable absente en production) : délais d'absence et de tournoi dix fois plus courts
 const SYS = {};                                // pseudo-membre pour les messages SYSTÈME poussés aux jeux (jamais égal à un vrai membre -> seatOf renvoie -1)
 function applyDaily() { if (game) game.onMessage(SYS, { t: 'daily', on: dailyOn }); }   // re-poussé à chaque création de jeu : le réglage survit aux changements de jeu
 function ensureGame() { if (!game) { game = GAMES[activeId].create(room); applyDaily(); } }
-function roomMsg() { return { t: 'room', active: activeId, host: hostId(), daily: dailyOn, players: members.map(m => ({ id: m.id, name: m.name, role: m.role, ready: !!m.ready })) }; }
+// s : siège dans le jeu actif (la page marque la carte du joueur) · abs : 1 = absent, 2 = un bot joue à sa place
+function roomMsg() { return { t: 'room', active: activeId, host: hostId(), daily: dailyOn, players: members.map(m => ({ id: m.id, name: m.name, role: m.role, ready: !!m.ready, s: m.siege, abs: m.absent || undefined })) }; }
 // Game master = détenteur de la clé ADMIN_KEY s'il est connecté, sinon le joueur ARRIVÉ LE PREMIER (repli).
 // Rang d'arrivée porté par l'identité (le jeton), pas par la position dans `members` : une reprise après F5
 // remettait le membre en fin de liste, et l'hôte de repli perdait son rôle au profit du suivant.
@@ -87,7 +91,7 @@ function plusAncien(liste) { let b = null; for (const m of liste) if (!b || rang
 function hostId() {
   const gm = members.find(m => m.gm);
   if (gm) return gm.id;
-  const p = plusAncien(members.filter(m => m.role === 'player'));
+  const p = plusAncien(members.filter(m => m.role === 'player' && !m.absent)) || plusAncien(members.filter(m => m.role === 'player'));   // hôte parti de son clavier : la main passe
   return (p || plusAncien(members) || {}).id || null;
 }
 // Réglages de partie réservés au game master (messages routés vers les jeux via {t:'g',m}).
@@ -125,8 +129,8 @@ function sendAvatars(conn) {                       // à la connexion : avatars 
     if (conn.readyState === 1) conn.send(JSON.stringify({ t: 'av', name: m.name, a: m.avatar }));
   }
 }
-function allReady() { const ps = members.filter(m => m.role === 'player'); return ps.length <= 1 || ps.every(m => m.ready); } // solo : pas de gate ; bots = non-membres → exclus → jamais bloquants
-const pasPrets = () => members.filter(m => m.role === 'player' && !m.ready).map(m => m.name || 'Joueur');
+function allReady() { const ps = members.filter(m => m.role === 'player' && !m.absent); return ps.length <= 1 || ps.every(m => m.ready); } // solo : pas de gate ; bots = non-membres → exclus → jamais bloquants ; un absent ne bloque plus personne
+const pasPrets = () => members.filter(m => m.role === 'player' && !m.ready && !m.absent).map(m => m.name || 'Joueur');
 // « Rejouer » vaut « Prêt » : garde de 2 s après la fin de manche, pour qu'un Espace encore tenu (tir de Tanks,
 // bombe de Bomberman) ne marque personne prêt — ni ne relance la manche — avant qu'on ait vu l'écran de fin.
 const GARDE_FIN = 2000;
@@ -134,6 +138,7 @@ let finT = 0;
 // Départ automatique : le DERNIER joueur qui devient prêt (bouton ou Rejouer) lance la manche, à 2 joueurs au moins.
 function departAuto(member) {
   if (!game || !game.isIdle() || (tour && tour.wait > 0)) return false;
+  if (tour) return false;                                                   // en tournoi, c'est le compte à rebours qui lance
   if (members.filter(m => m.role === 'player').length < 2 || !allReady()) return false;
   asseoirSpectateurs();
   garde('départ automatique', () => game.onMessage(member, { t: 'start' }));
@@ -182,18 +187,34 @@ function compterManche(snap) {
     l.pts += Math.max(1, ps.length - p.place + 1);
   }
 }
-// Un jeu qui n'a pas assez de places pour tout le monde (Tanks et Bomberman : 8) laissait des joueurs à 0 point pendant que les
-// autres marquaient : il est retiré du tournoi, au lancement puis à chaque étape (la salle a pu grossir).
-function ecarterTropPetits(depuis) {
-  const n = Math.min(Math.max(...META.map(g => g.max)), members.length);
-  const hors = tour.order.slice(depuis).filter(id => GAMES[id].meta.max < n);
-  if (!hors.length) return;
-  tour.order = tour.order.filter((id, i) => i < depuis || !hors.includes(id));
-  room.broadcast({ t: 'note', m: '🏆 À ' + n + ' joueurs, pas assez de places à ' + hors.map(id => GAMES[id].meta.name).join(' et ') + ' : retiré' + (hors.length > 1 ? 's' : '') + ' du tournoi' });
+// Tournoi SUR MESURE (22/12) : les jeux cochés, n manches au total (au-delà du nombre de jeux, on refait un tour). Mélangé, jamais
+// deux fois le même jeu de suite s'il y en a plusieurs.
+const TOUR_MAX = 20, TOUR_DEPART_MS = 8000 * VITE;
+function ordreTour(jeux, n) {
+  const o = [];
+  while (o.length < n) {
+    const l = jeux.slice();
+    for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
+    if (l.length > 1 && l[0] === o[o.length - 1]) l.push(l.shift());
+    o.push(...l);
+  }
+  return o.slice(0, n);
+}
+// Départ AUTOMATIQUE : chaque manche part toute seule après 8 s dans le salon (le temps de voir le jeu ; toucher un réglage remet
+// 8 s). Personne n'a à cliquer sur « Prêt » ; l'hôte peut lancer tout de suite avec « Démarrer ».
+function armerDepart(ms) { if (tour) { tour.depart = Date.now() + (ms || TOUR_DEPART_MS); room.broadcast(tourMsg()); } }
+function lancerManche() {
+  tour.depart = 0;
+  asseoirSpectateurs();
+  garde('départ du tournoi', () => game.onMessage(SYS, { t: 'start' }));
+  if (!tour || !game || !game.isIdle()) return;
+  if (!tour.seul) { tour.seul = true; room.broadcast({ t: 'note', m: '🏆 Il manque un adversaire : invite quelqu\'un ou ajoute un bot, la manche partira toute seule' }); }
+  armerDepart(5000);
 }
 function tourMsg() {
   if (!tour) return { t: 'tour', on: false };
-  return { t: 'tour', on: true, idx: tour.idx, total: tour.order.length, game: tour.order[Math.min(tour.idx, tour.order.length - 1)], scores: scoresTour() };
+  return { t: 'tour', on: true, idx: tour.idx, total: tour.order.length, game: tour.order[Math.min(tour.idx, tour.order.length - 1)], suite: tour.order[tour.idx + 1] || null,
+    dans: tour.depart ? Math.max(0, Math.ceil((tour.depart - Date.now()) / 1000)) : 0, scores: scoresTour() };
 }
 function broadcastRoom() { room.broadcast(roomMsg()); }
 // Pas de temps FIXE. `setInterval(step, 1000/hz)` réarme le timer APRÈS le callback : la cadence
@@ -227,13 +248,90 @@ function joinGame(member) {
   if (r.hello) room.send(member, { t: 'g', g: activeId, m: r.hello });
 }
 
+// BOTS GARDÉS d'un jeu à l'autre (22/12) : chaque jeu repart d'une partie neuve, donc sans bots. On retient ce que le game master
+// a réglé (nombre, difficulté) et on le rejoue dans le jeu suivant, sans dépasser les places libres. Oublié quand la salle se vide.
+let bots = { n: 0, diff: 1 }, botsTouches = false;
+const NIVEAUX_PONG = ['easy', 'normal', 'hard', 'insane'];
+function retenirBots(snap) {
+  botsTouches = false;
+  const d = activeId === 'pong' ? NIVEAUX_PONG.indexOf((snap.opts || {}).botDiff) : snap.botDiff;   // Pong range sa difficulté dans ses règles, en toutes lettres
+  bots = { n: snap.botCount | 0, diff: d >= 0 ? Math.min(2, d) : bots.diff };
+}
+function reposerBots() {
+  if (!game) return;
+  const libres = GAMES[activeId].meta.max - members.filter(m => m.role === 'player').length;
+  for (let i = Math.min(bots.n, libres); i > 0; i--) game.onMessage(SYS, { t: 'bots' });
+  const pong = activeId === 'pong', tours = (bots.diff - 1 + (pong ? 4 : 3)) % (pong ? 4 : 3);      // les 9 jeux démarrent en « Normale » (1)
+  for (let i = 0; i < tours; i++) game.onMessage(SYS, pong ? { t: 'opt', op: 'botdiff' } : { t: 'botdiff' });
+}
+
+/* JOUEUR ABSENT (22/12). Sans un geste pendant 20 s de jeu (touche, souris, doigt : la page le signale avec son ping), un joueur
+   est prévenu et signalé aux autres ; 10 s plus tard un bot tient son siège. Au premier geste il reprend la main. Dans le salon,
+   au bout d'une minute il ne bloque plus le départ des autres, et la main passe s'il était l'hôte. absent : 0 non · 1 signalé · 2 remplacé. */
+const ABSENT_JEU = 20000 * VITE, ABSENT_RELAIS = 30000 * VITE, ABSENT_SALON = 60000 * VITE;
+let jeuDepuis = 0, absentsT = 0;
+const nomDe = m => m.name || 'Un joueur';
+function present(member) {
+  member.actif = Date.now();
+  if (!member.absent) return;
+  const relais = member.absent === 2; member.absent = 0;
+  if (relais && game && game.onAbsent) garde('retour', () => game.onAbsent(member.siege, false));
+  room.send(member, { t: 'absent', etat: 0 });
+  broadcastRoom();
+}
+function surveillerAbsents(snap) {
+  const now = Date.now();
+  if (now - absentsT < 500) return;
+  absentsT = now;
+  let ch = false;
+  for (const m of members) {
+    if (m.role !== 'player') continue;
+    const p = snap.players && snap.players[m.siege], joue = snap.gs === 'play' && p && p.playing && p.alive;
+    if (joue) {
+      const muet = now - Math.max(m.actif || 0, jeuDepuis);
+      if (!m.absent && muet > ABSENT_JEU) {
+        m.absent = 1; ch = true;
+        room.send(m, { t: 'absent', etat: 1, dans: (ABSENT_RELAIS - ABSENT_JEU) / 1000 });
+        for (const x of members) if (x !== m) room.send(x, { t: 'note', m: '💤 ' + nomDe(m) + ' ne joue plus' });
+      } else if (m.absent === 1 && (muet > ABSENT_RELAIS || now - (m.actif || 0) > ABSENT_SALON)) {      // déjà absent au départ de la manche : relais immédiat
+        if (game.onAbsent && garde('relais', () => game.onAbsent(m.siege, true))) {
+          m.absent = 2; ch = true;
+          room.send(m, { t: 'absent', etat: 2 });
+          room.broadcast({ t: 'note', m: '🤖 Un bot joue à la place de ' + nomDe(m) });
+        }
+        if (!game) return;                                                  // le relais a levé une exception : partie relancée
+      }
+    } else if (snap.gs !== 'play' && snap.gs !== 'paused' && snap.gs !== 'countdown') {
+      if (m.absent === 2) { m.absent = 1; ch = true; }                      // manche finie : le siège redevient le sien (startGame remet les bots à zéro)
+      else if (!m.absent && now - (m.actif || 0) > ABSENT_SALON) { m.absent = 1; ch = true; room.send(m, { t: 'absent', etat: 1, dans: 0 }); }
+    }
+  }
+  if (ch) { broadcastRoom(); const p = plusAncien(members.filter(x => x.role === 'player' && !x.absent && x.ready)); if (p) departAuto(p); }   // il ne manquait plus que l'absent
+}
+
+// Pronostics des éliminés (games/pronos.js). Les réussites vont dans un classement à part, « pronos », montré sur la fiche joueur.
+const pronos = creerPronos();
+let dernierSnap = null;
+function finPronos(snap) {
+  const res = pronos.resultat(snap);
+  if (!res.length) return;
+  for (const r of res) {
+    const m = members.find(x => x.ident.id === r.id), nom = m && m.name;
+    if (!nom) continue;
+    const b = board('pronos'), e = (own(b, nom) && b[nom]) || (b[nom] = { name: nom, paris: 0, bons: 0, pts: 0 });
+    e.paris++; if (r.ok) e.bons++; e.pts += r.pts;
+  }
+  markDirty('pronos'); save();
+  room.broadcast({ t: 'pronos', res: res.map(({ n, ok, pts }) => ({ n, ok, pts })) });
+}
+
 function pick(id) {
   // own() : GAMES['constructor'] renvoyait la fonction Object (clé héritée) → TypeError hors filet → processus mort
   if (typeof id !== 'string' || !own(GAMES, id) || id === activeId) return;
   if (game && !game.isIdle()) return;          // changement de jeu autorisé seulement hors partie
   if (game && game.dispose) garde('fermeture du jeu', () => game.dispose());
   activeId = id; game = null;
-  garde('changement de jeu', () => { ensureGame(); for (const m of parRang()) joinGame(m); });   // tout le monde rejoint le nouveau jeu, par ordre d'arrivée
+  garde('changement de jeu', () => { ensureGame(); for (const m of parRang()) joinGame(m); reposerBots(); });   // tout le monde rejoint le nouveau jeu, par ordre d'arrivée
   // Les « Prêt » valaient pour l'ANCIEN jeu : avec le départ automatique, le nouveau serait parti avant d'être réglé.
   for (const m of members) m.ready = false;
   fullNext = true; pendingFx = []; prevPlayers = null;   // autre jeu = autres clés et autres sièges : on repart d'un instantané complet
@@ -255,7 +353,7 @@ function incident(ou, e) {
   incidentT = now;
   try { if (game && game.dispose) game.dispose(); } catch (e2) {}
   game = null;
-  try { ensureGame(); for (const m of parRang()) joinGame(m); }
+  try { ensureGame(); for (const m of parRang()) joinGame(m); reposerBots(); }
   catch (e3) { console.error('[hub] relance impossible : ' + ((e3 && e3.stack) || e3)); game = null; }
   fullNext = true; pendingFx = []; prevPlayers = null;
   broadcastRoom();
@@ -308,20 +406,29 @@ function step() {
   try { ensureGame(); snap = game.tick(); } catch (e) { incident('tick', e); return; }   // création comprise
   const idleNow = game.isIdle();
   if (wasIdle && !idleNow) { let ch = false; for (const m of members) if (m.ready) { m.ready = false; ch = true; } if (ch) broadcastRoom(); } // manche lancée : on réarme les « Prêt »
-  if (wasIdle && !idleNow) pausesFaites.clear();      // nouvelle manche : chacun retrouve sa pause
+  if (wasIdle && !idleNow) { pausesFaites.clear(); if (pronos.vider()) room.broadcast({ t: 'pronos', l: [] }); }      // nouvelle manche : chacun retrouve sa pause et son pronostic
+  if (snap) {
+    if (snap.gs === 'play' && gsCour !== 'play') jeuDepuis = Date.now();          // début de manche ou reprise après une pause : l'absence se compte à partir de là
+    if (botsTouches) retenirBots(snap);
+    dernierSnap = snap;
+    surveillerAbsents(snap);
+    if (!game) return;                                                            // relance de sécurité pendant la surveillance
+  }
   gsCour = snap ? snap.gs : null;
   const finDeManche = !wasIdle && idleNow;
-  if (finDeManche && snap && snap.gs === 'over') finT = Date.now();   // garde de 2 s : vraie fin de manche seulement (pas un abandon)
+  if (finDeManche && snap && snap.gs === 'over') { finT = Date.now(); finPronos(snap); }   // garde de 2 s : vraie fin de manche seulement (pas un abandon)
+  else if (finDeManche && tour) armerDepart();                          // manche de tournoi abandonnée : elle sera rejouée
   if (tour && finDeManche && snap && snap.gs === 'over') {                         // manche de tournoi terminée : points selon le classement (bots exclus)
     compterManche(snap);
-    tour.idx++; ecarterTropPetits(tour.idx);
+    tour.idx++;
     if (tour.idx >= tour.order.length) {                                           // tournoi fini : podium chez tous, puis on libère
       room.broadcast({ t: 'tour', on: false, done: true, scores: scoresTour() });
       tour = null;
     } else { tour.wait = Math.max(30, Math.round(curHz * 6)); room.broadcast(tourMsg()); }   // ~6 s pour savourer l'écran de fin
   }
   wasIdle = idleNow;
-  if (tour && tour.wait > 0 && --tour.wait <= 0) { tour.wait = 0; pick(tour.order[tour.idx]); room.broadcast(tourMsg()); }   // au jeu suivant !
+  if (tour && tour.wait > 0 && --tour.wait <= 0) { tour.wait = 0; pick(tour.order[tour.idx]); armerDepart(); }   // au jeu suivant !
+  if (tour && tour.depart && Date.now() >= tour.depart && game && game.isIdle()) lancerManche();
   // Jeu changé PENDANT ce pas (transition de tournoi) : `snap` appartient à l'ANCIEN jeu. Il partait étiqueté
   // du nouveau (g = activeId) ; on le jette, le pas suivant envoie l'instantané complet du nouveau jeu.
   if (snap && activeId === gid0) {
@@ -436,6 +543,7 @@ function wire(member) {                          // (re)branche les handlers d'u
     seau -= 1;
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== 'object') return;
+    if (m.t !== 'png' || m.a) present(member);             // le ping automatique ne prouve rien, sauf s'il porte a:1 (un geste depuis le précédent)
     if (m.t === 'name') {
       let nm = (typeof m.name === 'string' ? m.name : '').replace(/[<>&"']/g, '').trim().slice(0, 12);   // assaini à la source : les clients l'injectent en innerHTML
       // Jamais une clé héritée d'Object (« constructor », « __proto__ », « toString »…) : les pseudos servent de clés
@@ -471,12 +579,10 @@ function wire(member) {                          // (re)branche les handlers d'u
       garde('création du jeu', ensureGame); if (!game) return;
       if (tour) { tour = null; room.broadcast({ t: 'tour', on: false }); }                  // annulation
       else if (game.isIdle()) {
-        const order = META.map(g => g.id);
-        for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-        tour = { order, idx: 0, lignes: [], wait: 0 };
-        ecarterTropPetits(0);
+        const tous = META.map(g => g.id), choix = Array.isArray(m.jeux) ? tous.filter(id => m.jeux.includes(id)) : [], jeux = choix.length ? choix : tous;
+        tour = { order: ordreTour(jeux, Number.isInteger(m.n) ? Math.max(1, Math.min(TOUR_MAX, m.n)) : jeux.length), idx: 0, lignes: [], wait: 0, depart: 0 };
         pick(tour.order[0]);                               // no-op si c'est déjà le jeu actif
-        room.broadcast(tourMsg());
+        armerDepart();
       }
     } else if (m.t === 'g') {
       if (!m.m || typeof m.m !== 'object') return;
@@ -488,7 +594,9 @@ function wire(member) {                          // (re)branche les handlers d'u
       if (PLAYER_ONLY.has(t) && member.role === 'spectator') { room.send(member, { t: 'denied', why: 'spec' }); return; } // lancer/pause/abandon : joueurs seulement
       if (t === 'abort' && !member.gm && members.some(x => x.gm)) { room.send(member, { t: 'denied', why: 'gm' }); return; } // croix « arrêter la partie » : le game master (clé) seul, quand il est connecté (06/11)
       if (t === 'pause') { gererPause(member); return; }                                  // règles de pause et reprise en 3-2-1 (ci-dessous)
-      if (t === 'start' && tour && tour.wait > 0) return;                                  // transition de tournoi : pas de relance de l'ancien jeu
+      if (t === 'start' && tour) { if (tour.wait <= 0 && member.id === hostId() && game.isIdle()) lancerManche(); return; }   // tournoi : l'hôte devance le compte à rebours, les autres le laissent courir
+      if (tour && tour.depart && GM_ONLY.has(t)) armerDepart();                            // il règle la manche : on lui laisse le temps
+      if (t === 'bots' || t === 'botdiff' || (t === 'opt' && m.m.op === 'botdiff')) botsTouches = true;
       if (t === 'start' && game.isIdle() && Date.now() - finT < GARDE_FIN) return;          // 2 s après une fin de manche : Espace encore tenu (tir, bombe), pas un « Rejouer »
       if (t === 'start' && game.isIdle() && !allReady()) {                                 // gate « Prêt » : démarrage seulement si tous les joueurs sont prêts
         // « Rejouer » (Espace / clic sur l'écran de fin) vaut « Prêt » : un geste au lieu de deux. Celui qui complète la salle lance la manche.
@@ -520,7 +628,7 @@ function wire(member) {                          // (re)branche les handlers d'u
     } else if (m.t === 'reseat') {
       if (member.role === 'spectator') { garde('création du jeu', ensureGame); if (game && game.isIdle()) { garde('arrivée', () => joinGame(member)); broadcastRoom(); } } // spectateur : tente de prendre un siège libéré (hors partie ; onJoin re-vérifie)
     } else if (m.t === 'forcestart') {
-      if (tour && tour.wait > 0) return;             // transition de tournoi : l'ancien jeu ne repart pas
+      if (tour) return;                              // en tournoi, le départ est automatique (« Démarrer » le devance)
       if (member.id === hostId()) { garde('création du jeu', ensureGame); if (game && game.isIdle()) { asseoirSpectateurs(); garde('départ forcé', () => game.onMessage(member, { t: 'start' })); } } // l'hôte force le départ malgré des joueurs pas prêts
     } else if (m.t === 'kick') {
       // EXPULSER (ban 0 : coupé, peut revenir tout de suite) ou BANNIR (ban = 60 / 600 / 3600 s : reconnexions refusées
@@ -542,7 +650,7 @@ function wire(member) {                          // (re)branche les handlers d'u
     } else if (m.t === 'kickbot') {
       if (!member.gm) { room.send(member, { t: 'denied' }); return; }
       garde('création du jeu', ensureGame);
-      if (game && game.onKick && Number.isInteger(m.seat)) garde('exclusion', () => game.onKick(m.seat));
+      if (game && game.onKick && Number.isInteger(m.seat)) { garde('exclusion', () => game.onKick(m.seat)); botsTouches = true; }
     } else if (m.t === 'triche') {
       // MODE TRICHE (05/11) : réservé au détenteur de la clé admin (member.gm, jamais l'hôte de repli). Les jeux lisent
       // member.triche (Micro : turbo tant qu'Espace est tenu, Sumo : charges sans recharge, Tanks : tir sans délai ni limite,
@@ -552,7 +660,7 @@ function wire(member) {                          // (re)branche les handlers d'u
       room.send(member, { t: 'triche', on: member.triche });
     } else if (m.t === 'adminreset') {
       const KEY = process.env.ADMIN_KEY;            // réinitialisation de TOUS les classements (réservée au détenteur de la clé admin)
-      if (KEY && typeof m.key === 'string' && m.key === KEY) { for (const meta of META) reset(meta.id); resetDaily(); }  // reset marque dirty → step() rediffuse les classements vides à tous (le global et le défi du jour se recalculent)
+      if (KEY && typeof m.key === 'string' && m.key === KEY) { for (const meta of META) reset(meta.id); reset('pronos'); resetDaily(); }  // reset marque dirty → step() rediffuse les classements vides à tous (le global et le défi du jour se recalculent)
     } else if (m.t === 'emote') {
       if (typeof m.e === 'string' && EMOTES.has(m.e) && Date.now() - (member.lastEmote || 0) > 700) { member.lastEmote = Date.now(); room.broadcast({ t: 'emote', id: member.id, name: member.name, e: m.e }); } // émote de la liste, diffusée à tous (anti-spam 700 ms)
     } else if (m.t === 'daytoggle') {
@@ -572,6 +680,8 @@ function wire(member) {                          // (re)branche les handlers d'u
       const rec = { t: 'chat', id: member.id, name: member.name || 'Joueur', m: txt };
       chatLog.push(rec); if (chatLog.length > CHAT_MAX) chatLog.shift();
       room.broadcast(rec);
+    } else if (m.t === 'prono') {
+      if (pronos.parier(member.ident.id, member.name, member.role === 'player' ? member.siege : -1, m.seat, gsCour === 'play' ? dernierSnap : null)) room.broadcast({ t: 'pronos', l: pronos.liste() });
     } else if (m.t === 'png') {
       // ts NUMÉRIQUE seulement : une chaîne de 60 Ko était renvoyée telle quelle (2,4 Mo/s d'écho sans coupure)
       if (member.conn.readyState === 1) member.conn.send(JSON.stringify({ t: 'png', ts: typeof m.ts === 'number' && isFinite(m.ts) ? m.ts : 0 })); // écho pour mesurer le ping
@@ -579,7 +689,7 @@ function wire(member) {                          // (re)branche les handlers d'u
   });
   member.conn.onClose(() => {
     members = members.filter(x => x !== member);
-    if (members.length === 0) tour = null;             // salle vide : le tournoi tombe
+    if (members.length === 0) { tour = null; bots = { n: 0, diff: 1 }; }   // salle vide : le tournoi tombe, les bots sont oubliés
     if (game && member.role === 'player' && !game.isIdle() && !member.exclu) {
       // partie en cours : on garde le siège quelques secondes pour une reprise (F5) au lieu d'éliminer tout de suite
       const tok = member.token;
@@ -601,11 +711,13 @@ function wire(member) {                          // (re)branche les handlers d'u
 
 // Accueil commun aux trois façons d'arriver (nouveau, reprise après coupure, reprise d'une socket fantôme).
 function accueillir(member, conn) {
+  member.actif = Date.now();
   garde('création du jeu', ensureGame);
   conn.send(JSON.stringify({ t: 'hello', you: { id: member.id, name: member.name, token: member.token }, games: META, active: activeId }));
   if (game) garde('arrivée', () => joinGame(member));  // onJoin idempotent : une reprise retrouve son siège (welcome)
   sendAvatars(conn);
   for (const meta of META) conn.send(lbMsg(meta.id)); // tous les classements (sinon vides au changement de jeu sans recharger)
+  conn.send(lbMsg('pronos'));
   if (tour) conn.send(JSON.stringify(tourMsg()));     // tournoi en cours : resynchronise le bandeau
   conn.send(dailyMsg());                              // classement du jour
   if (chatLog.length) conn.send(JSON.stringify({ t: 'chatlog', log: chatLog }));   // contexte du mini-chat
@@ -656,7 +768,7 @@ function onConnection(conn, token) {
   let ident = token && identities.get(token);
   let tok = token;
   if (!ident) { tok = newToken(); ident = { id: 'm' + idSeq, name: '', rang: idSeq }; idSeq++; identities.set(tok, ident); purgeIdentities(); }
-  const member = { id: ident.id, name: ident.name, conn, token: tok, role: null, ident, ready: false, gm: false, avatar: getAvatar(ident.name) || '' };
+  const member = { id: ident.id, name: ident.name, conn, token: tok, role: null, siege: -1, ident, ready: false, gm: false, actif: Date.now(), absent: 0, avatar: getAvatar(ident.name) || '' };
   members.push(member);
   accueillir(member, conn);
 }

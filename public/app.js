@@ -199,7 +199,7 @@ if (globalBtn) globalBtn.onclick = () => { togglePanel(globalPanel); renderGloba
 function renderGlobal() {
   if (!globalBody) return;
   const agg = Object.create(null);                 // indexé par pseudo : aucune clé héritée
-  for (const gid in boards) for (const e of (boards[gid] || [])) {
+  for (const gid in boards) if (gid !== 'pronos') for (const e of (boards[gid] || [])) {
     const a = agg[e.name] || (agg[e.name] = { name: e.name, games: 0, wins: 0, kills: 0, jeux: 0 });
     a.games += e.games || 0; a.wins += e.wins || 0; a.kills += e.kills || 0; a.jeux++;
   }
@@ -259,7 +259,7 @@ function renderKick() {
   }
 }
 function kickHtml(serre) {
-  const st = stateCache[activeId], bots = st && Array.isArray(st.players) ? st.players.filter(p => p && p.bot && p.playing && p.alive !== false) : [];
+  const st = stateCache[activeId], bots = st && Array.isArray(st.players) ? st.players.filter(p => p && p.bot && !p.connected && p.playing && p.alive !== false) : [];   // connected : absent remplacé, il est dans la liste des joueurs
   const humains = roomPlayers.filter(p => p.id !== you.id);
   const bouton = (attrs, txt, rouge) => '<button class="ghostbtn" style="margin:' + (serre ? '3px 5px 0 0' : '0 0 0 6px') + ';width:auto;padding:4px ' + (serre ? '6px' : '8px') + ';font-size:12px' + (rouge ? ';background:rgba(224,80,74,.18);border-color:rgba(224,80,74,.5);color:#ffd9d6' : '') + '" ' + attrs + '>' + txt + '</button>';
   const rows = humains.map(p => { const a = 'data-k="j" data-id="' + esc(p.id) + '" data-n="' + esc(p.name || 'ce joueur') + '"';
@@ -272,7 +272,71 @@ function kickHtml(serre) {
 /* ---------- ping ---------- */
 const pingTxt = document.getElementById('pingTxt');
 let pingTimer = null;
-function startPing() { if (pingTimer) clearInterval(pingTimer); pingTimer = setInterval(() => send({ t: 'png', ts: Math.round(performance.now()) }), 3000); }
+function startPing() { if (pingTimer) clearInterval(pingTimer); pingTimer = setInterval(() => { send({ t: 'png', ts: Math.round(performance.now()), a: aBouge() ? 1 : undefined }); geste = false; }, 3000); }
+
+/* ---------- joueur absent (22/12) ----------
+   Le hub ne voit que les CHANGEMENTS de touche : un joueur qui tient une direction, ou qui réfléchit la main sur la souris, lui
+   paraîtrait absent. La page joint donc « un geste depuis le dernier ping » (touche, souris, doigt ; touche ou doigt encore posé
+   compris). Prévenu (etat 1) ou remplacé (etat 2), le premier geste part tout de suite. */
+let geste = true, etatAbsent = 0, absentFin = 0, absentT = 0;
+const tenues = new Set(); let doigts = 0;
+const aBouge = () => geste || tenues.size > 0 || doigts > 0;
+const absentBox = document.getElementById('absentBox');
+function unGeste() { geste = true; if (etatAbsent && performance.now() - absentT > 400) { absentT = performance.now(); send({ t: 'la' }); } }
+document.addEventListener('keydown', e => { tenues.add(e.code || e.key); unGeste(); }, true);
+document.addEventListener('keyup', e => { tenues.delete(e.code || e.key); unGeste(); }, true);
+window.addEventListener('blur', () => tenues.clear());
+['pointerdown', 'pointermove', 'wheel'].forEach(t => document.addEventListener(t, unGeste, { passive: true, capture: true }));
+['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(t => document.addEventListener(t, e => { doigts = e.touches ? e.touches.length : 0; unGeste(); }, { passive: true, capture: true }));
+function renderAbsent() {
+  if (!absentBox) return;
+  const st = stateCache[activeId], moi = st && st.players && monSiege >= 0 ? st.players[monSiege] : null;
+  const s = Math.ceil((absentFin - performance.now()) / 1000), voir = document.body.classList.contains('playing') && !!moi && moi.playing && moi.alive && (etatAbsent === 2 || (etatAbsent === 1 && absentFin));   // éliminé entre-temps : plus rien à remplacer
+  absentBox.classList.toggle('hidden', !voir);
+  if (voir) absentBox.textContent = etatAbsent === 2 ? '🤖 Un bot joue à ta place : appuie sur une touche pour reprendre' : '💤 Toujours là ? Un bot prend ta place dans ' + Math.max(1, s) + ' s';
+}
+setInterval(renderAbsent, 500);
+// Carte du joueur dans la liste : l'ordre des cartes suit les sièges dans les 9 jeux. Attribut plutôt que classe : les jeux réécrivent leurs classes.
+function marquerAbsents() {
+  const racine = document.querySelector('.game-root:not(.hidden)'); if (!racine) return;
+  const cartes = racine.querySelectorAll('.pc');
+  const parSiege = {}; for (const p of roomPlayers) if (p.s >= 0 && p.abs) parSiege[p.s] = p.abs;
+  for (let i = 0; i < cartes.length; i++) { const v = parSiege[i]; if (v) cartes[i].setAttribute('data-abs', v === 2 ? '🤖' : '💤'); else cartes[i].removeAttribute('data-abs'); }
+}
+
+/* ---------- pronostics des éliminés (22/12, règles : games/pronos.js) ---------- */
+const pronoBox = document.getElementById('pronoBox');
+let pronosListe = [], monProno = -1;
+function renderPronos() {
+  if (!pronoBox) return;
+  const st = stateCache[activeId], ps = (st && st.players) || [], b = document.body.classList;
+  const moi = monSiege >= 0 ? ps[monSiege] : null, vifs = ps.filter(p => p && p.playing && p.alive);
+  const dehors = !(moi && moi.playing && (moi.alive || moi.rvn)), equipes = new Set(vifs.map(p => p.team)).size;
+  const voir = !!st && st.gs === 'play' && b.contains('playing') && !b.contains('fin') && dehors && (monProno >= 0 || equipes >= 2);
+  if (voir) {
+    const nom = p => (p && p.name) || 'P' + ((p ? p.seat : 0) + 1), autres = pronosListe.filter(x => x.s !== monProno || x.n !== (myName || 'Joueur'));
+    const html = '<h4>🔮 ' + (monProno >= 0 ? 'Ton pronostic' : 'Qui va gagner ?') + (monProno < 0 ? '<small>+' + (equipes - 1) + ' pt' + (equipes > 2 ? 's' : '') + '</small>' : '') + '</h4>' +
+      (monProno >= 0 ? '<div class="pchoix">' + esc(nom(ps[monProno])) + (ps[monProno] && !ps[monProno].alive ? ' <s>éliminé</s>' : '') + '</div>'
+        : '<div class="pgrille">' + vifs.map(p => '<button data-s="' + (p.seat | 0) + '">' + esc(nom(p)) + '</button>').join('') + '</div>') +
+      (autres.length ? '<p>' + autres.slice(0, 5).map(x => esc(x.n) + ' → ' + esc(nom(ps[x.s]))).join(' · ') + '</p>' : '');
+    if (pronoBox._h !== html) { pronoBox._h = html; pronoBox.innerHTML = html; }
+  }
+  pronoBox.classList.toggle('hidden', !voir);
+  document.documentElement.style.setProperty('--hProno', voir && b.contains('dock') ? pronoBox.offsetHeight + 8 + 'px' : '0px');   // plein écran : la liste des joueurs s'arrête au-dessus
+}
+if (pronoBox) pronoBox.onclick = e => {
+  const x = e.target.closest ? e.target.closest('button[data-s]') : null; if (!x || monProno >= 0) return;
+  monProno = +x.getAttribute('data-s'); send({ t: 'prono', seat: monProno }); renderPronos();
+};
+setInterval(renderPronos, 400);
+function recevoirPronos(m) {
+  if (m.l) { pronosListe = m.l; if (!m.l.length) monProno = -1; }
+  if (m.res) {
+    const bons = m.res.filter(r => r.ok);
+    if (bons.length) note('🔮 ' + bons.slice(0, 3).map(r => r.n + ' (+' + r.pts + ')').join(', ') + (bons.length > 1 ? ' avaient' : ' avait') + ' deviné');
+    else note('🔮 Personne n\'avait deviné le vainqueur');
+  }
+}
 
 /* ---------- système « Prêt » (gate de démarrage, transverse aux 6 jeux) ---------- */
 let roomPlayers = [], roomHost = null;
@@ -286,14 +350,14 @@ const myEntry = () => roomPlayers.find(p => p.id === you.id);
 function renderReady() {
   if (!readyBar) return;
   const gs = lastGs[activeId] || 'lobby';
-  const idle = gs === 'lobby' || gs === 'over';
+  const idle = (gs === 'lobby' || gs === 'over') && !(tourState && tourState.on);      // en tournoi, le départ est automatique
   const players = roomPlayers.filter(p => p.role === 'player');
   const me = myEntry();
   const isSpec = me && me.role === 'spectator';
   if (!idle || !me || (!isSpec && players.length < 2)) { readyBar.classList.add('hidden'); return; }   // seul : pas de barre « Prêt » (le hub ne gate pas non plus) ; toujours visible pour un spectateur (bouton siège)
   readyBar.classList.remove('hidden');
-  const nready = players.filter(p => p.ready).length;
-  readyList.innerHTML = players.map(p => `<span class="rdy ${p.ready ? 'on' : ''}">${p.ready ? '✅' : '⚪'} ${avatarHtml(p.name)}${esc(p.name || 'Joueur')}${p.id === roomHost ? ' 👑' : ''}</span>`).join('');
+  const nready = players.filter(p => p.ready).length;   // un absent ne bloque pas le départ (hub)
+  readyList.innerHTML = players.map(p => `<span class="rdy ${p.ready ? 'on' : ''}">${p.ready ? '✅' : '⚪'} ${avatarHtml(p.name)}${esc(p.name || 'Joueur')}${p.abs ? ' 💤' : ''}${p.id === roomHost ? ' 👑' : ''}</span>`).join('');
   if (readyCount) readyCount.textContent = `Prêts : ${nready}/${players.length}`;
   const meReady = !!me.ready;
   readyBtn.style.display = me.role === 'player' ? '' : 'none';
@@ -321,9 +385,18 @@ function renderTour() {
   const med = ['🥇', '🥈', '🥉'], sc = tourState.scores || [];
   let rang = 0;
   const lignes = sc.map((e, i) => { if (i === 0 || e.pts !== sc[i - 1].pts) rang = i + 1; return '<span class="trk">' + (rang <= 3 ? med[rang - 1] : rang + '.') + ' ' + esc(e.name) + ' <b>' + e.pts + '</b></span>'; }).join('');
-  tourBar.innerHTML = `<span class="trtete"><b>🏆 Manche ${Math.min(tourState.idx + 1, tourState.total)}/${tourState.total}</b> — ${esc(gname)}</span>${lignes}`;
-  caleTour();
+  const apres = tourState.suite && gamesMeta.find(g => g.id === tourState.suite);
+  tourBar.innerHTML = `<span class="trtete"><b>🏆 Manche ${Math.min(tourState.idx + 1, tourState.total)}/${tourState.total}</b> — ${esc(gname)}<span id="tourDans"></span>${apres ? `<span class="trsuite"> · ensuite ${esc(apres.name)}</span>` : ''}</span>${lignes}`;
+  majTourDans(); caleTour();
 }
+// Départ automatique de la manche : le hub donne les secondes restantes, la page les égrène
+let tourFin = 0;
+function majTourDans() {
+  const el = document.getElementById('tourDans'); if (!el) return;
+  const s = Math.ceil((tourFin - performance.now()) / 1000), gs = lastGs[activeId];
+  el.textContent = tourFin && s > 0 && gs !== 'play' && gs !== 'countdown' ? ' · départ dans ' + s + ' s' : '';
+}
+setInterval(majTourDans, 250);
 // Plein écran (body.playing.dock) : le classement coiffe la colonne de droite et la liste des joueurs démarre juste sous lui
 // (--bandR, d'après sa hauteur réelle, qui dépend du nombre de joueurs et de la largeur de la colonne). Lit #tourBar par son
 // id : layoutArena() l'appelle avant que la constante tourBar ne soit définie.
@@ -346,9 +419,35 @@ function showPodium(scores) {
 }
 if (tourBtn) tourBtn.onclick = () => {
   if (you.id !== roomHost) { note('👑 Seul l\'hôte (1ᵉʳ joueur) peut gérer le tournoi'); return; }
-  if (tourState && tourState.on && !confirm('Annuler le tournoi en cours ?')) return;
-  send({ t: 'tour' });
+  if (tourState && tourState.on) { if (confirm('Annuler le tournoi en cours ?')) send({ t: 'tour' }); return; }
+  togglePanel(tourCfg); renderTourCfg();
 };
+/* Tournoi sur mesure (22/12) : jeux cochés + nombre de manches, retenus d'une fois sur l'autre */
+const tourCfg = document.getElementById('tourCfg'), tcJeux = document.getElementById('tcJeux'), tcN = document.getElementById('tcN'), tcNote = document.getElementById('tcNote');
+const tcMem = lireJSON(lireLS('pong-lan-tournoi') || '{}', {});
+let tcSans = Array.isArray(tcMem.sans) ? tcMem.sans.filter(x => typeof x === 'string') : [], tcNb = tcMem.n > 0 ? Math.min(20, tcMem.n | 0) : 0;   // sans : jeux décochés (un jeu ajouté au site est donc coché) · 0 = chaque jeu une fois
+const tcChoix = () => gamesMeta.map(g => g.id).filter(id => tcSans.indexOf(id) < 0);
+function renderTourCfg() {
+  if (!tcJeux) return;
+  const choix = tcChoix(), n = tcNb || choix.length;
+  tcJeux.innerHTML = gamesMeta.map(g => '<button data-j="' + esc(g.id) + '" class="tcj' + (choix.indexOf(g.id) >= 0 ? ' on' : '') + '" aria-pressed="' + (choix.indexOf(g.id) >= 0) + '">' + (choix.indexOf(g.id) >= 0 ? '✓ ' : '') + esc(g.name) + '</button>').join('');
+  tcN.textContent = choix.length ? n : '–';
+  tcNote.textContent = !choix.length ? 'Choisis au moins un jeu.' : n === choix.length ? 'Chaque jeu choisi est joué une fois, dans un ordre tiré au hasard.' : n < choix.length ? n + ' jeu' + (n > 1 ? 'x' : '') + ' tiré' + (n > 1 ? 's' : '') + ' au hasard parmi les ' + choix.length + ' choisis.' : 'Certains jeux reviendront plusieurs fois.';
+  document.getElementById('tcGo').disabled = !choix.length;
+  ecrireLS('pong-lan-tournoi', JSON.stringify({ sans: tcSans, n: tcNb }));
+}
+if (tourCfg) tourCfg.addEventListener('click', e => {
+  const b = e.target.closest ? e.target.closest('button') : null; if (!b) return;
+  const j = b.getAttribute('data-j'), n = tcNb || tcChoix().length;
+  if (j) tcSans = tcSans.indexOf(j) >= 0 ? tcSans.filter(x => x !== j) : tcSans.concat(j);
+  else if (b.id === 'tcTous') tcSans = tcSans.length ? [] : gamesMeta.map(g => g.id);
+  else if (b.id === 'tcMoins') tcNb = Math.max(1, n - 1);
+  else if (b.id === 'tcPlus') tcNb = Math.min(20, n + 1);
+  else if (b.id === 'tcGo') { const jeux = tcChoix(); if (jeux.length) { send({ t: 'tour', jeux, n: tcNb || jeux.length }); closePanels(); } return; }
+  else return;
+  if (tcNb === tcChoix().length) tcNb = 0;
+  renderTourCfg();
+});
 
 /* ---------- mini-chat de salon (texte court, diffusé à tous, historique côté hub) ---------- */
 const chatFloat = document.getElementById('chatFloat'), chatPanel = document.getElementById('chatPanel');
@@ -746,7 +845,7 @@ function connect() {
     } else if (m.t === 'room') {
       activeId = m.active; renderMenu(); loadModule(activeId);
       const ps = m.players || [];
-      roomPlayers = ps; roomHost = m.host || null;
+      roomPlayers = ps; roomHost = m.host || null; marquerAbsents();
       document.body.classList.toggle('not-gm', !!you.id && !!roomHost && roomHost !== you.id);   // grise les réglages réservés au game master
       dailyOn = !!m.daily; renderDaily();
       const me = ps.find(p => p.id === you.id);
@@ -762,6 +861,10 @@ function connect() {
     } else if (m.t === 'lb') {
       boards[m.g] = m.board || [];                  // mémorise pour le classement global cross-jeux
       if (modReady && modId === m.g) { if (mod.onLb) mod.onLb({ board: m.board || [], history: m.history || [] }); } else pfor(m.g).lb = { board: m.board || [], history: m.history || [] };
+    } else if (m.t === 'absent') {
+      etatAbsent = m.etat | 0; absentFin = etatAbsent === 1 && m.dans ? performance.now() + m.dans * 1000 : 0; renderAbsent();
+    } else if (m.t === 'pronos') {
+      recevoirPronos(m);
     } else if (m.t === 'emote') {
       showEmote(m.name, m.e);
     } else if (m.t === 'png') {
@@ -769,7 +872,7 @@ function connect() {
       window.__rtt = rtt;                             // lu par la prédiction locale de Pong (délai avant recalage)
     } else if (m.t === 'tour') {
       if (m.done) { tourState = null; renderTour(); showPodium(m.scores); }
-      else if (m.on) { const was = tourState && tourState.on; tourState = m; renderTour(); if (!was) note('🏆 Tournoi lancé — que le meilleur gagne !'); }
+      else if (m.on) { const was = tourState && tourState.on; tourState = m; tourFin = m.dans ? performance.now() + m.dans * 1000 : 0; renderTour(); renderReady(); if (!was) note('🏆 Tournoi lancé — que le meilleur gagne !'); }
       else { if (tourState) note('🏆 Tournoi annulé'); tourState = null; renderTour(); }
     } else if (m.t === 'denied') {
       if (!window.__lastDN || performance.now() - window.__lastDN > 1500) { window.__lastDN = performance.now(); note(m.why === 'spec' ? '👁 Réservé aux joueurs — tu es spectateur' : m.why === 'gm' ? '👑 Seul le game master peut arrêter la partie' : m.why === 'pause1' ? '⏸ Une seule pause par manche' : m.why === 'reprise' ? '⏸ Seul celui qui a mis la pause (ou le game master) peut reprendre' : '👑 Réservé au game master'); }
@@ -839,6 +942,7 @@ function connect() {
       if (s.gs === 'over' && typeof s.winner === 'number' && s.winner >= 0 && lastGs[g] !== 'over') fireConfetti(g);  // 🎉 victoire (pas une égalité), célébration à l'identité du jeu
       lastGs[g] = s.gs;
       if (g === activeId && prevGs !== s.gs) {
+        marquerAbsents(); majTourDans();
         renderReady();                                       // gs du jeu actif changé : montre/cache la barre « Prêt »
         if (s.gs === 'countdown') themedSweep(GAME_TITLE[g] || '');   // nouvelle manche : balayage aux couleurs du jeu
       }

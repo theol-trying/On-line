@@ -389,7 +389,7 @@ body.playing.dock .stage canvas{ border-radius:6px; }
 body.playing.dock .theme-crt .canvas-wrap::after, body.playing.dock.theme-crt .canvas-wrap::after{ border-radius:6px; }
 /* colonne de droite : les joueurs, en liste verticale (la grille du lobby ne convient plus) */
 body.playing.dock #hud, body.playing.dock .hud{
-  position:fixed; z-index:2; top:var(--bandR, var(--band)); bottom:var(--gap); right:var(--gap);
+  position:fixed; z-index:2; top:var(--bandR, var(--band)); bottom:calc(var(--gap) + var(--hProno, 0px)); right:var(--gap);
   width:var(--sidew,260px); display:flex; flex-direction:column; gap:8px;
   overflow-y:auto; overflow-x:hidden; align-content:flex-start; }
 body.playing.dock .pc{ flex:0 0 auto; }
@@ -448,6 +448,26 @@ body.playing.gmcle:not(.paused) #gmFloat{ right:64px; }
 #repriseOverlay{ position:fixed; left:50%; top:42%; z-index:30; display:none; pointer-events:none; -webkit-transform:translate(-50%,-50%); transform:translate(-50%,-50%);
   font-size:120px; font-weight:900; color:#ffd23a; text-shadow:0 6px 0 rgba(0,0,0,.45), 0 0 30px rgba(255,210,58,.6); -webkit-user-select:none; user-select:none; }
 #repriseOverlay.on{ display:block; }
+/* joueur absent : bandeau au milieu du plateau, sans gêner les clics */
+#absentBox{ position:fixed; left:50%; top:34%; z-index:31; pointer-events:none; -webkit-transform:translateX(-50%); transform:translateX(-50%); width:88%; max-width:460px; box-sizing:border-box;
+  padding:14px 18px; text-align:center; font-size:17px; font-weight:700; line-height:1.35; color:#fff; background:rgba(20,22,40,.93); border:1px solid rgba(255,210,58,.6); border-radius:14px; }
+#absentBox.hidden{ display:none; }
+.pc[data-abs]::after{ content:attr(data-abs); position:absolute; top:-7px; right:-5px; font-size:18px; line-height:1; }
+/* pronostics des éliminés : en bas de l'écran, ou sous la liste des joueurs en plein écran */
+#pronoBox{ position:fixed; left:12px; right:12px; bottom:12px; z-index:12; max-width:440px; margin:0 auto; box-sizing:border-box; padding:10px 12px; color:#eef0fb; font-size:13px;
+  background:rgba(22,24,44,.95); border:1px solid rgba(176,140,255,.5); border-radius:14px; }
+#pronoBox.hidden{ display:none; }
+#pronoBox h4{ margin:0 0 6px; font-size:14px; } #pronoBox h4 small{ margin-left:8px; font-weight:600; color:#ffd76b; } #pronoBox p{ margin:7px 0 0; font-size:12px; color:#b9bdd8; }
+.pgrille{ display:-webkit-flex; display:flex; -webkit-flex-wrap:wrap; flex-wrap:wrap; margin:-3px; }
+.pgrille button{ -webkit-flex:1 1 44%; flex:1 1 44%; margin:3px; padding:8px 6px; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pchoix{ font-size:16px; font-weight:800; } .pchoix s{ margin-left:6px; font-size:12px; font-weight:600; color:#ff9a8f; text-decoration:none; }
+body.playing.dock #pronoBox{ left:auto; right:var(--gap); bottom:var(--gap); width:var(--sidew,260px); margin:0; }
+/* tournoi sur mesure */
+.tcligne{ display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center; -webkit-justify-content:space-between; justify-content:space-between; }
+.tcligne .ghostbtn{ width:auto; margin:0; padding:6px 12px; font-size:13px; } .tcpas b{ display:inline-block; min-width:44px; text-align:center; font-size:20px; }
+.tcjeux{ display:-webkit-flex; display:flex; -webkit-flex-wrap:wrap; flex-wrap:wrap; margin:0 -3px 6px; }
+.tcj{ -webkit-flex:1 1 30%; flex:1 1 30%; margin:3px; padding:10px 4px; font-size:13px; opacity:.55; } .tcj.on{ opacity:1; border-color:#ffd23a; background:rgba(255,210,58,.16); }
+#tcGo{ margin:12px 0 4px; padding:13px; font-size:16px; }
 /* coupure : voile plein écran au-dessus de tout (l'en-tête et son statut sont masqués pendant une partie) */
 #coupureBox{ position:fixed; top:0; right:0; bottom:0; left:0; z-index:40; display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center;
   -webkit-justify-content:center; justify-content:center; padding:16px; background:rgba(6,8,18,.78); }

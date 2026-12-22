@@ -651,8 +651,24 @@ en QWERTY, et W A S D reste valable. Textes d'aide mis à jour (« Z Q S D (W A 
     la rangée de boutons, et la liste des joueurs démarre sous elle (`--bandR`, posé par `caleTour()` d'après sa hauteur réelle).
   · **Une ligne par joueur (22/12)** : `tour.lignes` (identité, plus le pseudo). Sans pseudo → « Joueur 1 », « Joueur 2 » (avant : jamais
     classés) ; pseudos identiques → « Zoé (2) » (avant : points cumulés) ; onglet fermé puis rouvert → on retrouve sa ligne à son
-    pseudo. Les jeux qui n'ont pas assez de places (Tanks et Bomberman : 8) sont retirés au lancement et à chaque étape, avec une
-    note (`ecarterTropPetits`) : à 9 ou 10, deux joueurs y restaient spectateurs, à 0 point.
+    pseudo. (Le retrait des jeux à 8 places, `ecarterTropPetits`, a disparu : les 9 jeux en ont 10.)
+  · **Tournoi sur mesure (22/12)** : 🏆 ouvre `#tourCfg` (jeux cochés, nombre de manches 1 à 20, retenus dans `pong-lan-tournoi`), message
+    `{t:'tour', jeux:[ids], n}` ; un jeu ne revient que quand tous les autres sont passés (`ordreTour`). **Départ automatique** :
+    8 s de salon par manche (`tour.depart`, `lancerManche`), remises à 8 s si l'hôte touche un réglage, sans « Prêt » (la barre
+    `#readyBar` est masquée) ; « Démarrer » de l'hôte devance. S'il manque un adversaire, nouvel essai toutes les 5 s. Une manche
+    abandonnée est rejouée. `tour` porte aussi `suite` (jeu suivant) et `dans` (secondes avant le départ).
+- **Bots gardés d'un jeu à l'autre (22/12)** : `bots = { n, diff }` dans `hub.js`, retenu quand le game master règle les bots
+  (`retenirBots`), rejoué au jeu suivant (`reposerBots`), plafonné aux places libres, oublié quand la salle se vide. Pong range sa
+  difficulté dans `opts.botDiff` (4 niveaux en toutes lettres) : « Insane » devient « Difficile » ailleurs.
+- **Joueur absent (22/12)** — `surveillerAbsents` dans `hub.js`. Le hub ne reçoit que les changements de touche : la page joint donc
+  `a:1` à son ping (3 s) s'il y a eu un geste ou si une touche / un doigt est posé. 20 s sans geste en jeu → 💤 sur sa carte
+  (`data-abs`, d'après `s` = siège et `abs` de `room`), note aux autres, bandeau `#absentBox` chez lui ; 30 s → `onAbsent(seat, true)` du
+  jeu : `p.bot = true` en gardant `p.member` (ni classement ni points s'il ne revient pas ; `onKick` d'un bot l'ignore). Premier geste
+  → il reprend la main, touches relâchées. Encore absent à la manche suivante : relais immédiat. Au salon, 60 s → il ne bloque plus
+  « Prêt » et l'hôte de repli passe au suivant. Tout nouveau jeu doit exposer `onAbsent`.
+- **Pronostics des éliminés (22/12)** — `games/pronos.js` (pur) + `#pronoBox`. Éliminé ou spectateur, un pari par manche tant qu'il
+  reste 2 équipes ; points = équipes en lice − 1. Message `{t:'prono', seat}`, diffusion `{t:'pronos', l}` puis `res`. Cumul dans le
+  pseudo-classement `pronos` (`paris`, `bons`, `pts`), hors classement global. Un revenant de Bomberman ne parie pas (il peut gagner).
 - **Lot difficulté des bots + pack son** :
   · **Difficulté 🎯** (Tron/Snake/Bomb/Tanks, bouton cyclique Facile/Normale/Difficile, état `botDiff` 0/1/2, message `botdiff`, snapshot) : Tanks `TKDIFF` (skip de réaction, fenêtre/probabilité de tir) ; Tron `TRDIFF` (profondeur `rayFree`, taux d'inattention) ; Snake `SNDIFF` (inattention, anticipation 2 cases coupée en Facile) ; Bomb `BMDIFF` (hésitation sauf en danger, cooldown de pose). Pong garde son option ⚙ existante (4 niveaux + styles).
   · **Volume musique séparé** : `a11y.mvol` (slider « Volume musique » dans ⚙️, défaut 0.7) multiplie le master du moteur (sched + stingers).

@@ -714,6 +714,9 @@
   <button id="quitFloat" aria-label="quitter la partie en cours">✕ Quitter</button>
   <button id="gmFloat" aria-label="game master">👑</button>
   <div id="repriseOverlay" aria-live="polite"></div>
+  <!-- joueur absent (prévenu puis remplacé par un bot) · pronostics des éliminés : app.js -->
+  <div id="absentBox" class="hidden" role="status"></div>
+  <div id="pronoBox" class="hidden"></div>
   <!-- ===== coupure (expulsé, banni, repris ailleurs, réseau perdu en partie) : app.js · montrerCoupure ===== -->
   <div id="coupureBox" class="hidden" role="alert">
     <div class="coupure">
@@ -763,6 +766,18 @@
   </div>
 
   <!-- ===== podium de fin de tournoi ===== -->
+  <!-- ===== tournoi sur mesure (hôte) : app.js · renderTourCfg ===== -->
+  <div id="tourCfg" class="settings hidden" style="width:min(94vw,440px);">
+    <div class="shead"><h3>🏆 Tournoi sur mesure</h3><button class="sclose" aria-label="fermer">✕</button></div>
+    <div class="sbody">
+      <div class="tcligne"><h4>Jeux</h4><button id="tcTous" class="ghostbtn">Tout / rien</button></div>
+      <div id="tcJeux" class="tcjeux"></div>
+      <div class="tcligne"><h4>Nombre de manches</h4><span class="tcpas"><button id="tcMoins" class="ghostbtn" aria-label="une manche de moins">−</button><b id="tcN">9</b><button id="tcPlus" class="ghostbtn" aria-label="une manche de plus">+</button></span></div>
+      <div id="tcNote" class="note"></div>
+      <button id="tcGo" class="primary">🏆 Lancer le tournoi</button>
+      <div class="note">Les manches s'enchaînent toutes seules : 8 secondes dans le salon, puis c'est parti, sans cliquer sur « Prêt ». Les bots et leur niveau sont gardés d'un jeu à l'autre.</div>
+    </div>
+  </div>
   <div id="tourPanel" class="settings hidden" style="width:min(94vw,420px);">
     <div class="shead"><h3>🏆 Résultats du tournoi</h3><button class="sclose" aria-label="fermer">✕</button></div>
     <div class="sbody"><div id="tourBody"></div></div>
