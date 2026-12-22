@@ -106,6 +106,8 @@ Pour **ajouter un jeu** : créer `games/<id>/server.js` + `public/games/<id>/{cl
 - **Bots IA** (bouton 🤖) : `botCount` 0..maxBots ; `botThink` (vise l'ennemi le plus proche, **avance en tournant**, tire aligné, pose des mines, **ne voit pas les camouflés** sans radar). **Évitement ENGAGÉ** (`botAvoidUntil/Dir/Back` : bloqué → choisit un côté ± recul et s'y tient 10-26 ticks — sinon le bot « tremble » sur place) + **errance** (`botWanderUntil/Turn`) sans cible ; états purgés au startGame (tick repart à 0). **Bots exclus du leaderboard** (`p.bot → continue` dans recordRound, comme Pong). Démarrage possible dès **1 humain + 2 participants** (humains+bots). Sièges de bots protégés contre la reprise par un humain.
 - **Mines** : pose **E/Maj** (bouton ◈), s'arment (`MINE_ARM`), explosent au passage d'un ennemi (`MINE_R=30`). Couleur = poseur.
 - Obus à **rebonds** (`MAX_BOUNCE=3`), `MAX_SHELLS=2` (triple = salve). 3 vies + respawn + invuln (`INVULN=45`).
+- **5 minutes au plus** (`TIME_CAP`, 22/12) : une manche entre absents ne finissait jamais. Au temps : le plus de vies de l'équipe, puis le
+  plus d'éliminations, sinon nul. Compte à rebours la dernière minute (`tl`, comme Pong). La plus longue vraie manche : 147 s.
 - **Collision tank-tank** + légère poussée. Équipes (⚔) + **mode manches** 🏁 (`WIN_TARGETS=[1,3,5]`, « REMPORTE LE MATCH »).
 - Commandes : ←→ / AD tourner, ↑↓ / WS avancer/reculer, **Espace** tirer, **E/Maj** mine, **P** pause ; tactile ↺▲▼↻🔥◈.
 - Messages C→S : input{left,right,fwd,back,fire}, mine, start, pause, mode, bots, arena, wintarget, ff, lbreset.
@@ -585,8 +587,17 @@ en QWERTY, et W A S D reste valable. Textes d'aide mis à jour (« Z Q S D (W A 
   · **En partie, sans pause (17/12)** : la même liste Expulser / Bannir s'affiche dans la colonne de gauche, SOUS le chat
     (`#gmDock` / `#kickDock` dans `#chatPanel`, visible seulement avec `body.playing.gmcle`), et le bouton 👑 `#gmFloat`
     reste affiché en partie (à côté de la pause). Les jeux referment tous les panneaux à chaque instantané (`closeGamePanels`) :
-    le panneau 👑 y échappe désormais, comme le chat. Vérifié sur deux onglets : expulsion en pleine manche puis retour d'un
-    clic, bannissement 1 min en pleine course (reconnexion refusée tant que la minute court).
+    le panneau 👑 y échappe désormais, comme le chat. Vérifié sur deux onglets : bannissement
+    1 min en pleine course (reconnexion refusée tant que la minute court).
+  · **Coupure visible en partie (22/12)** : le statut de l'en-tête est masqué pendant une manche, donc un joueur expulsé, banni ou
+    déconnecté voyait un plateau figé, sans message ni bouton (le « retour d'un clic » noté ici le 17/12 était un clic simulé sur un
+    élément invisible). Voile `#coupureBox` (`montrerCoupure`) : « Revenir », « Réessayer », « Reprendre ici », ou « Connexion
+    perdue, reconnexion automatique ». Expulsé, banni ou repris ailleurs : le jeu est fermé (`fermerJeu`), rechargé au retour.
+  · **Bannissement par appareil (22/12)** : il portait sur l'identité, propre à l'onglet ; un nouvel onglet suffisait à revenir.
+    Le navigateur se présente avec un numéro tiré au hasard (`pong-lan-appareil`, `?d=`), banni lui aussi, avec tous ses onglets.
+    Exception : le navigateur du game master lui-même. Limite connue : une fenêtre privée ou un autre navigateur passent encore.
+  · **Une connexion = ses propres gestionnaires (22/12)** : au retour de veille, la fermeture tardive de l'ancienne socket marquait la
+    page « ouverte dans un autre onglet » et la coupure suivante n'était jamais rétablie (`ws !== moi` dans `connect()`).
 - **Équipes** FFA/2v2/2v2v2/3v3 (2v2 à 4 joueurs ; 2v2v2 & 3v3 à 6). Couleur d'équipe (palette Okabe-Ito en daltonien).
 - **Tir allié** (Tank & Bomberman, bouton 🤝, actif seulement en équipes, **OFF par défaut**) : ON = les obus/mines/explosions
   touchent les coéquipiers. La **bombe/obus propre** blesse toujours son auteur ; en ON un kill d'allié est crédité.
@@ -638,6 +649,10 @@ en QWERTY, et W A S D reste valable. Textes d'aide mis à jour (« Z Q S D (W A 
   · **Classement complet (17/12)** : la barre `#tourBar` montrait les 4 premiers ; elle montre désormais TOUT le monde, rangs à la
     compétition (ex æquo = même rang, même médaille). En plein écran (`body.playing.dock`) elle coiffe la colonne de droite sous
     la rangée de boutons, et la liste des joueurs démarre sous elle (`--bandR`, posé par `caleTour()` d'après sa hauteur réelle).
+  · **Une ligne par joueur (22/12)** : `tour.lignes` (identité, plus le pseudo). Sans pseudo → « Joueur 1 », « Joueur 2 » (avant : jamais
+    classés) ; pseudos identiques → « Zoé (2) » (avant : points cumulés) ; onglet fermé puis rouvert → on retrouve sa ligne à son
+    pseudo. Les jeux qui n'ont pas assez de places (Tanks et Bomberman : 8) sont retirés au lancement et à chaque étape, avec une
+    note (`ecarterTropPetits`) : à 9 ou 10, deux joueurs y restaient spectateurs, à 0 point.
 - **Lot difficulté des bots + pack son** :
   · **Difficulté 🎯** (Tron/Snake/Bomb/Tanks, bouton cyclique Facile/Normale/Difficile, état `botDiff` 0/1/2, message `botdiff`, snapshot) : Tanks `TKDIFF` (skip de réaction, fenêtre/probabilité de tir) ; Tron `TRDIFF` (profondeur `rayFree`, taux d'inattention) ; Snake `SNDIFF` (inattention, anticipation 2 cases coupée en Facile) ; Bomb `BMDIFF` (hésitation sauf en danger, cooldown de pose). Pong garde son option ⚙ existante (4 niveaux + styles).
   · **Volume musique séparé** : `a11y.mvol` (slider « Volume musique » dans ⚙️, défaut 0.7) multiplie le master du moteur (sched + stingers).
@@ -1579,7 +1594,7 @@ aucune collision, aucune taille de pièce n'a changé.** Tout l'animé est coup�
 - ~~Pas de grisage des réglages game master~~ **FAIT** : `body.not-gm` (posé dans `app.js` à chaque message `room`)
   + classe `gm` sur les 26 boutons concernés d'`index.html`. Purement CSS, on ne touche pas à `disabled` que chaque
   jeu pilote lui-même. « Démarrer » reste actif : lancer est un droit de **joueur**, pas de game master.
-- ~~Optimisation différée~~ **FAIT — delta réseau** : `grid` (Tank/Bomb) et `geo` (Pong) ne sont émis **que s'ils changent** (+ refresh 2×/s : arrivants/auto-réparation ; toujours émis hors play). Champ `undefined` → omis du JSON → le client **réutilise le précédent** (fusion en tête de `onState` ; `geo:null` = vraiment vide). Gain ≈ 40 Ko/s/client (Pong) + 7 (Tank) + 5 (Bomb). Les chemins Tron/Snake changent chaque tick (pas de delta possible).
+- ~~Optimisation différée~~ **FAIT — delta réseau** : `grid` (Tank/Bomb) et `geo` (Pong) ne sont émis **que s'ils changent** (+ refresh 2×/s : arrivants/auto-réparation ; toujours émis hors play). Champ `undefined` → omis du JSON → le client **réutilise le précédent** (fusion en tête de `onState` ; `geo:null` = vraiment vide). Gain ≈ 40 Ko/s/client (Pong) + 7 (Tank) + 5 (Bomb). Les chemins Tron/Snake changent chaque tick : envoyés en **suites** depuis le 22/12 (seuls les éléments ajoutés à la fin partent ; Tron 46 → 7 Ko/s par joueur à 10, 19 → 3 à 4 ; il était de loin le jeu le plus gourmand).
 - ~~`identities` non purgé~~ **FAIT** : plafonné à 400, les plus anciens sautent (Map = ordre d'insertion), en
   épargnant les jetons connectés ou en attente de reprise. Sans effet visible : le client renvoie son pseudo.
 - Multi-onglets de test : le jeton est propre à l'onglet (sessionStorage, 24/09) ; le **pseudo** reste partagé
@@ -1590,5 +1605,5 @@ aucune collision, aucune taille de pièce n'a changé.** Tout l'animé est coup�
 
 ## Pistes non faites (idées futures)
 Mobs IA solo Bomberman ; salles multiples (codes de room) ;
-envoi incrémental de la géométrie / compression WebSocket (optim réseau) ; durée max pour Snake et Tanks ; nouveaux jeux via le contrat (idées : Territoire,
+compression WebSocket (optim réseau) ; durée max pour Snake ; nouveaux jeux via le contrat (idées : Territoire,
 Patate chaude). (Faits depuis : crépuscule, lueurs `lumiere.js`, purge d'`identities`. Refusé : avatars sur les pièces.)

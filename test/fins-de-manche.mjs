@@ -204,10 +204,10 @@ const REGLAGES = {
 };
 // plafond de durée d'une manche, en secondes de JEU (pauses exclues). Pong : MAX_ROUND_TICKS ; Sumo : TIME_CAP ;
 // Foot : TIME_CAP ; Patate : chaque patate explose au bout de 25 s (pire cas ≈ 190 s à 10 joueurs) ; Tron : arène qui se referme ; Bomberman : mort subite + SD_GRACE (grille 17 : ~160 s).
-// Tanks et Snake n'ont AUCUN plafond documenté (deux serpents peuvent s'éviter indéfiniment, un solo aussi) : leur
+// Tanks : TIME_CAP (5 min, 22/12). Snake n'a AUCUN plafond (deux serpents peuvent s'éviter indéfiniment, un solo aussi) : son
 // « plafond » n'est qu'un filet du test — la manche est abandonnée et comptée, sans échec (cf. SOUPLE).
-const CAP = { pong: 605, tron: 200, tank: 900, bomb: 175, snake: 600, sumo: 185, foot: 365, patate: 205, micro: 410 };   // Micro : Course = 30 + 75 s par tour (5 tours : 405 s), Élimination = 150 s
-const SOUPLE = new Set(['tank', 'snake']);
+const CAP = { pong: 605, tron: 200, tank: 305, bomb: 175, snake: 600, sumo: 185, foot: 365, patate: 205, micro: 410 };   // Micro : Course = 30 + 75 s par tour (5 tours : 405 s), Élimination = 150 s
+const SOUPLE = new Set(['snake']);
 const PLAN = { pong: 9, tron: 12, tank: 9, bomb: 12, snake: 12, sumo: 12, foot: 9, patate: 9, micro: 9 };   // manches par configuration
 
 /* ---------- invariants ---------- */

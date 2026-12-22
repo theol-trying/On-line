@@ -195,6 +195,21 @@ export default (function () {
   }
 
   // ───────────────────────── HUD, classement, écran de fin ─────────────────────────
+  // Manche de 5 min au plus (serveur : TIME_CAP) : `tl` = secondes restantes, envoyé la dernière minute seulement
+  let tlEl = null, tlTxt = null, tlShown = -1;
+  function refreshTimer(m) {
+    if (!tlEl) return;
+    if (m.gs === 'paused') return;                                        // figé avec le jeu
+    const v = m.gs === 'play' && m.tl != null ? m.tl : -1;
+    if (v === tlShown) return;
+    if (v < 0) { tlShown = -1; tlEl.classList.add('hidden'); return; }
+    if (tlShown < 0) msgGlobal('⏱', 'Dernière minute : le plus de vies gagne', { color: '#ffd76b' });
+    tlShown = v;
+    const urgent = v <= 10;
+    tlTxt.textContent = '⏱ ' + Math.floor(v / 60) + ':' + ('0' + (v % 60)).slice(-2);
+    tlEl.style.color = urgent ? '#ff5a5a' : '#ffd76b'; tlEl.classList.remove('hidden');
+    if (urgent && v > 0) sound('count');                                  // tic-tac des 10 dernières secondes
+  }
   function refreshHUD() {
     if (!snap) return;
     if (chipEl) { const t = texteMatch(snap.match); if (chipEl.textContent !== t) chipEl.textContent = t; chipEl.style.display = t ? 'block' : 'none'; }   // chip « Premier à 3 · manche 2 » (texte brut)
@@ -398,7 +413,7 @@ export default (function () {
     { let inten = 0;                                  // musique : 1 en jeu, 2 si un tank est à 1 vie ou duel final (parmi 3+)
       if (m.gs === 'play' || m.gs === 'countdown') { inten = 1; const tot = m.players.filter(p => p.playing).length, alive = m.players.filter(p => p.playing && p.alive); if ((tot >= 3 && alive.length <= 2) || alive.some(p => p.lives === 1)) inten = 2; }
       music.setIntensity(inten, m.gs); }
-    refreshHUD();
+    refreshHUD(); refreshTimer(m);
     if (m.gs === 'over') {
       if (!endShown) { endShown = true; if (!replayed) { podT0 = performance.now(); showEndscreen(m); } }   // rejeu lancé : showEndscreen + podium sont déclenchés par draw() à sa fin
       else if (pendingEnd) pendingEnd = m;                                                                  // rejeu en cours : la carte utilisera le dernier état reçu
@@ -490,6 +505,7 @@ export default (function () {
     if (!f) return;
     const now = performance.now(), fx = !A.reduceFx, t = f.type;
     const tp = snap && f.seat != null && f.seat >= 0 ? snap.players[f.seat] : null, hid = !!(tp && hiddenFor(tp));
+    if (t === 'timeup') { msgGlobal('⏱', 'Temps écoulé !', { color: '#ff5a5a' }); return; }   // manche de 5 min finie : le plus de vies gagne
     if (t === 'shot') {
       psound('shot', f.x);
       if (hid || !tp) return;                        // camouflé : ni flamme ni recul ni fumée (son obus, lui, reste visible)
@@ -1612,6 +1628,10 @@ export default (function () {
     chipEl = document.createElement('div');                              // chip du HUD pendant un match (inline : style.css hors lot)
     chipEl.style.cssText = 'display:none;grid-column:1/-1;text-align:center;font-weight:800;font-size:12px;padding:4px 10px;border-radius:999px;color:#ffd24a;background:rgba(255,210,74,.12);border:1px solid rgba(255,210,74,.45);-webkit-user-select:none;user-select:none;';
     hud.insertBefore(chipEl, hud.firstChild);
+    tlEl = document.createElement('div'); tlEl.className = 'pc me hidden';   // chrono de la dernière minute (classe me : reste visible sur téléphone en partie), comme à Pong
+    tlEl.innerHTML = '<div class="dot"></div><div class="inf"><div class="pn"><span></span></div></div>';
+    tlTxt = tlEl.querySelector('span'); tlTxt.style.cssText = 'font-size:17px;font-weight:800;font-variant-numeric:tabular-nums';
+    hud.appendChild(tlEl); tlShown = -1;
     diffBtn = $('tkDiff'); if (diffBtn) diffBtn.onclick = () => send({ t: 'botdiff' });
     lbBtn.onclick = () => { togglePanel(lbPanel); renderLB(); };
     const helpBtn = $('tkHelp'), helpPanel = $('tkHelpPanel'); if (helpBtn && helpPanel) helpBtn.onclick = () => togglePanel(helpPanel);

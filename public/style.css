@@ -448,6 +448,15 @@ body.playing.gmcle:not(.paused) #gmFloat{ right:64px; }
 #repriseOverlay{ position:fixed; left:50%; top:42%; z-index:30; display:none; pointer-events:none; -webkit-transform:translate(-50%,-50%); transform:translate(-50%,-50%);
   font-size:120px; font-weight:900; color:#ffd23a; text-shadow:0 6px 0 rgba(0,0,0,.45), 0 0 30px rgba(255,210,58,.6); -webkit-user-select:none; user-select:none; }
 #repriseOverlay.on{ display:block; }
+/* coupure : voile plein écran au-dessus de tout (l'en-tête et son statut sont masqués pendant une partie) */
+#coupureBox{ position:fixed; top:0; right:0; bottom:0; left:0; z-index:40; display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center;
+  -webkit-justify-content:center; justify-content:center; padding:16px; background:rgba(6,8,18,.78); }
+#coupureBox.hidden{ display:none; }
+.coupure{ width:100%; max-width:380px; padding:22px 20px; text-align:center; border-radius:16px; color:#eef0fb;
+  background:#171a30; border:1px solid rgba(255,255,255,.18); box-shadow:0 24px 70px -18px rgba(0,0,0,.85); }
+.coupure h3{ margin:0 0 8px; font-size:20px; }
+.coupure p{ margin:0; font-size:15px; line-height:1.45; color:#c7cbe0; }
+.coupure button{ margin-top:18px; padding:12px 22px; font-size:15px; }
 /* quitter / abandonner : flottant en haut à gauche, visible en partie */
 #quitFloat{ position:fixed; top:12px; left:12px; z-index:11; display:none; padding:8px 13px; font-size:12px;
   background:rgba(224,80,74,.2); border-color:rgba(224,80,74,.5); color:#ffd9d6; font-weight:700; }

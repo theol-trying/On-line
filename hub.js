@@ -23,7 +23,7 @@ let members = [];                             // membres connectés { id, name, 
 const identities = new Map();                 // token -> { id, name, rang }  (reprise après coupure ; rang = ordre d'arrivée)
 let idSeq = 1;
 let loop = null, curHz = 0, wasIdle = true;
-let tour = null;                               // tournoi : { order:[ids mélangés], idx, scores:{nom:pts}, wait (ticks avant le jeu suivant) }
+let tour = null;                               // tournoi : { order:[ids mélangés], idx, lignes:[{id,nom,n,pts}], wait (ticks avant le jeu suivant) }
 let dailyOn = false;                           // « Défi du jour » : cartes déterministes (Tanks/Bomberman) — réglage de plateforme, game master only
 const chatLog = [];                            // 20 derniers messages du mini-chat (contexte pour un arrivant)
 const CHAT_MAX = 20;
@@ -95,7 +95,10 @@ const GM_ONLY = new Set(['mode', 'preset', 'opt', 'bots', 'botdiff', 'arena', 'w
 // …et parmi eux, ceux qui touchent à la mémoire DURABLE du site : réservés au détenteur de la clé admin, jamais à
 // l'hôte de repli (le premier arrivant, quand l'admin est absent, pouvait effacer le classement de Pong).
 const ADMIN_ONLY = new Set(['lbreset']);
-const exclus = new Map();                               // joueurs BANNIS par le game master : identité → fin du bannissement (ms)
+// Joueurs BANNIS par le game master : clé → fin du bannissement (ms). Deux clés par joueur : son identité (l'onglet) et son
+// appareil ('a:' + numéro du navigateur, cf. ws.js) — avec l'identité seule, ouvrir un nouvel onglet suffisait à revenir.
+const exclus = new Map();
+const finExclusion = (idIdent, appareil) => Math.max((idIdent && exclus.get(idIdent)) || 0, (appareil && exclus.get('a:' + appareil)) || 0);
 const BANS = [0, 60, 600, 3600];                         // 0 = expulser (peut revenir tout de suite) ; sinon bannir 1 min / 10 min / 1 h
 // PAUSE (06/11) : un joueur met en pause UNE fois par manche et ne reprend que SA pause ; le game master (clé) met en pause
 // sans limite et reprend n'importe quelle pause. Filets : auteur parti (et pas de game master) ou pause de plus de 2 min →
@@ -147,15 +150,50 @@ function asseoirSpectateurs() {
     // onJoin direct (pas joinGame) : un spectateur qui reste spectateur ne reçoit pas un « welcome » à chaque manche
     const r = garde('arrivée', () => game.onJoin(m));
     if (!game || !r || r.role === 'spectator') break;          // plus de siège libre : inutile d'essayer les suivants
-    m.role = r.role; ch = true;
+    m.role = r.role; m.siege = r.seat; ch = true;
     if (r.hello) room.send(m, { t: 'g', g: activeId, m: r.hello });
   }
   if (ch) broadcastRoom();
 }
+/* Tournoi : une ligne PAR JOUEUR (identité), plus par pseudo (22/12). Avant, un joueur sans pseudo n'était jamais classé et deux
+   joueurs au même pseudo cumulaient leurs points. Sans pseudo : « Joueur 1 », « Joueur 2 »… ; pseudo en double : « Zoé (2) ». */
+function scoresTour() {
+  const vus = new Map();
+  return tour.lignes.map(l => {
+    const m = members.find(x => x.ident.id === l.id);
+    if (m) l.nom = m.name;                                                    // pseudo changé (ou enfin choisi) en cours de tournoi
+    const nom = l.nom || 'Joueur ' + l.n, k = (vus.get(nom) || 0) + 1;
+    vus.set(nom, k);
+    return { name: k > 1 ? nom + ' (' + k + ')' : nom, pts: l.pts };
+  }).sort((a, b) => b.pts - a.pts);
+}
+function compterManche(snap) {
+  const assis = members.concat([...pendingLeaves.values()].map(x => x.member));   // un joueur en délai de grâce (F5) compte aussi
+  const ps = (snap.players || []).filter(p => p.playing && p.place > 0 && !p.bot);
+  for (const p of ps) {
+    const m = assis.find(x => x.role === 'player' && x.siege === p.seat), nom = m ? m.name : (p.name || '');
+    let l = m && tour.lignes.find(x => x.id === m.ident.id);
+    // Revenu avec une identité neuve (onglet fermé puis rouvert) ou parti en cours de manche : il retrouve la ligne à son pseudo,
+    // si personne d'autre ne l'occupe.
+    if (!l && nom) l = tour.lignes.find(x => x.nom === nom && !assis.some(y => y.ident.id === x.id));
+    if (!l) { l = { id: null, nom, n: tour.lignes.filter(x => !x.nom).length + 1, pts: 0 }; tour.lignes.push(l); }
+    if (m) l.id = m.ident.id;
+    l.nom = nom;
+    l.pts += Math.max(1, ps.length - p.place + 1);
+  }
+}
+// Un jeu qui n'a pas assez de places pour tout le monde (Tanks et Bomberman : 8) laissait des joueurs à 0 point pendant que les
+// autres marquaient : il est retiré du tournoi, au lancement puis à chaque étape (la salle a pu grossir).
+function ecarterTropPetits(depuis) {
+  const n = Math.min(Math.max(...META.map(g => g.max)), members.length);
+  const hors = tour.order.slice(depuis).filter(id => GAMES[id].meta.max < n);
+  if (!hors.length) return;
+  tour.order = tour.order.filter((id, i) => i < depuis || !hors.includes(id));
+  room.broadcast({ t: 'note', m: '🏆 À ' + n + ' joueurs, pas assez de places à ' + hors.map(id => GAMES[id].meta.name).join(' et ') + ' : retiré' + (hors.length > 1 ? 's' : '') + ' du tournoi' });
+}
 function tourMsg() {
   if (!tour) return { t: 'tour', on: false };
-  const scores = Object.entries(tour.scores).map(([name, pts]) => ({ name, pts })).sort((a, b) => b.pts - a.pts);
-  return { t: 'tour', on: true, idx: tour.idx, total: tour.order.length, game: tour.order[Math.min(tour.idx, tour.order.length - 1)], scores };
+  return { t: 'tour', on: true, idx: tour.idx, total: tour.order.length, game: tour.order[Math.min(tour.idx, tour.order.length - 1)], scores: scoresTour() };
 }
 function broadcastRoom() { room.broadcast(roomMsg()); }
 // Pas de temps FIXE. `setInterval(step, 1000/hz)` réarme le timer APRÈS le callback : la cadence
@@ -185,7 +223,7 @@ function setLoop() {
 
 function joinGame(member) {
   const r = game.onJoin(member) || { role: 'spectator' };
-  member.role = r.role;
+  member.role = r.role; member.siege = r.role === 'player' ? r.seat : -1;
   if (r.hello) room.send(member, { t: 'g', g: activeId, m: r.hello });
 }
 
@@ -251,6 +289,18 @@ function gererPause(member) {
   }
 }
 
+// Nombre d'éléments identiques au début de deux tableaux (éléments simples ou couples [x, y]).
+function debutCommun(a, b) {
+  const n = Math.min(a.length, b.length);
+  let k = 0;
+  for (; k < n; k++) {
+    const u = a[k], v = b[k];
+    if (u === v) continue;
+    if (!Array.isArray(u) || !Array.isArray(v) || u.length !== v.length || u.some((x, i) => x !== v[i])) break;
+  }
+  return k;
+}
+
 function step() {
   if (members.length === 0) return;                 // personne connecté : rien à simuler/diffuser
   const gid0 = activeId;
@@ -263,13 +313,10 @@ function step() {
   const finDeManche = !wasIdle && idleNow;
   if (finDeManche && snap && snap.gs === 'over') finT = Date.now();   // garde de 2 s : vraie fin de manche seulement (pas un abandon)
   if (tour && finDeManche && snap && snap.gs === 'over') {                         // manche de tournoi terminée : points selon le classement (bots exclus)
-    const ps = (snap.players || []).filter(p => p.place > 0 && !p.bot && p.name);
-    const n = ps.length;
-    for (const p of ps) tour.scores[p.name] = ((own(tour.scores, p.name) && tour.scores[p.name]) || 0) + Math.max(1, n - p.place + 1);
-    tour.idx++;
+    compterManche(snap);
+    tour.idx++; ecarterTropPetits(tour.idx);
     if (tour.idx >= tour.order.length) {                                           // tournoi fini : podium chez tous, puis on libère
-      const scores = Object.entries(tour.scores).map(([name, pts]) => ({ name, pts })).sort((a, b) => b.pts - a.pts);
-      room.broadcast({ t: 'tour', on: false, done: true, scores });
+      room.broadcast({ t: 'tour', on: false, done: true, scores: scoresTour() });
       tour = null;
     } else { tour.wait = Math.max(30, Math.round(curHz * 6)); room.broadcast(tourMsg()); }   // ~6 s pour savourer l'écran de fin
   }
@@ -317,17 +364,24 @@ function step() {
       if (Array.isArray(ps)) {
         if (wasFull || !prevPlayers || prevPlayers.length !== ps.length) out.players = ps;
         else {
-          const pd = [];
+          const pd = [], suites = members.every(m => m.conn.suites);   // un onglet resté ouvert sur l'ancienne version : tableaux entiers pour tous
           for (let i = 0; i < ps.length; i++) {
             const p = ps[i], old = prevPlayers[i], d = {};
-            let any = false;
+            let any = false, sx = null;
             for (const f in p) {
               const a = p[f], b = old[f];
               if (a === b) continue;                                                                 // primitifs : comparaison directe
               if (a && typeof a === 'object' && JSON.stringify(a) === JSON.stringify(b)) continue;   // tableaux/objets (buffs…)
-              d[f] = a; any = true;
+              any = true;
+              // Tableau qui s'allonge par la FIN (traînée de Tron, 95 % de son débit) : seule la suite part, [longueur gardée, éléments].
+              // Tron tombe ainsi de 46 à 7 Ko/s par joueur à 10, de 19 à 3 à 4 (mesuré le 22/12).
+              if (suites && Array.isArray(a) && Array.isArray(b)) {
+                const k = debutCommun(a, b);
+                if (k >= 4 && k * 2 >= a.length) { (sx || (sx = {}))[f] = [k, a.slice(k)]; continue; }
+              }
+              d[f] = a;
             }
-            if (any) pd.push([i, d]);
+            if (any) pd.push(sx ? [i, d, sx] : [i, d]);
           }
           if (pd.length) out.pd = pd;
         }
@@ -419,8 +473,9 @@ function wire(member) {                          // (re)branche les handlers d'u
       else if (game.isIdle()) {
         const order = META.map(g => g.id);
         for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-        tour = { order, idx: 0, scores: {}, wait: 0 };
-        pick(order[0]);                               // no-op si c'est déjà le jeu actif
+        tour = { order, idx: 0, lignes: [], wait: 0 };
+        ecarterTropPetits(0);
+        pick(tour.order[0]);                               // no-op si c'est déjà le jeu actif
         room.broadcast(tourMsg());
       }
     } else if (m.t === 'g') {
@@ -475,10 +530,14 @@ function wire(member) {                          // (re)branche les handlers d'u
       const cible = members.find(x => x.id === m.id), ban = BANS.includes(m.ban) ? m.ban : 0;
       if (!cible || cible === member || cible.gm) return;
       for (const [k, v] of exclus) if (v < Date.now()) exclus.delete(k);
-      if (ban) exclus.set(cible.ident.id, Date.now() + ban * 1000);
-      cible.exclu = true;
-      room.send(cible, { t: 'exclu', min: ban / 60 });
-      setTimeout(() => { try { cible.conn.socket.end(); } catch {} }, 200).unref();
+      // Même navigateur que le game master (il essaie dans deux onglets) : l'appareil n'est pas banni, sinon il se fermerait sa propre porte.
+      const app = cible.conn.appareil && cible.conn.appareil !== member.conn.appareil ? cible.conn.appareil : '';
+      if (ban) { const fin = Date.now() + ban * 1000; exclus.set(cible.ident.id, fin); if (app) exclus.set('a:' + app, fin); }
+      for (const x of members.filter(x => x === cible || (ban && app && x.conn.appareil === app && !x.gm))) {   // banni : ses autres onglets aussi
+        const conn = x.conn; x.exclu = true;
+        room.send(x, { t: 'exclu', min: ban / 60 });
+        setTimeout(() => { try { conn.socket.end(); } catch {} }, 200).unref();
+      }
       room.broadcast({ t: 'note', m: ban ? '⛔ ' + (cible.name || 'Un joueur') + ' est banni ' + (ban >= 3600 ? '1 h' : ban / 60 + ' min') + ' par le game master' : '👢 ' + (cible.name || 'Un joueur') + ' a été expulsé par le game master' });
     } else if (m.t === 'kickbot') {
       if (!member.gm) { room.send(member, { t: 'denied' }); return; }
@@ -558,7 +617,7 @@ function accueillir(member, conn) {
 function onConnection(conn, token) {
   if (typeof token !== 'string' || !token || token.length > 64) token = null;
   // 0. Joueur exclu par le game master : refusé jusqu'à la fin de son exclusion (prévenu, pas de reconnexion en boucle).
-  const idExclu = token && identities.get(token), finExclu = idExclu ? exclus.get(idExclu.id) || 0 : 0;
+  const idExclu = token && identities.get(token), finExclu = finExclusion(idExclu && idExclu.id, conn.appareil);
   if (finExclu > Date.now()) {
     conn.send(JSON.stringify({ t: 'exclu', min: Math.max(1, Math.ceil((finExclu - Date.now()) / 60000)) }));
     setTimeout(() => { try { conn.socket.end(); } catch {} }, 200).unref();

@@ -59,6 +59,9 @@ tenir à jour quand l'architecture ou les règles d'un jeu changent.
 - Le snapshot renvoyé par `tick()` **doit** contenir `gs` (utilisé par le throttle du hub). Il ne doit **jamais** avoir de clé
   `t`, `g`, `fx`, `shz` ou `pd` à lui : le hub les pose sur le message (un chrono nommé `t` écrasait `t: 'state'` — Micro Machines,
   22/10 ; seul le test de fumée le voit, `fins-de-manche.mjs` appelle `tick()` en direct).
+- **Protocole delta, 3 endroits à garder identiques** : l'envoi (`hub.js` · `step()`), la reconstitution (`public/app.js` · message `state`)
+  et sa réplique dans `test/smoke.mjs`. `pd` = `[siège, {champs changés}, {champ: [longueur gardée, éléments ajoutés]}]` : la 3e partie
+  (« suites », tableaux qui s'allongent par la fin) ne part que si tous les clients se sont annoncés avec `v=2` dans l'URL.
 - Un **fx poussé depuis `onMessage`** est perdu si le `tick()` du jeu repart d'un tableau neuf : passer par la file
   `pend` du jeu ou poser un drapeau consommé dans le tick (objet d'un humain à Micro Machines, corrigé le 23/10 : seuls
   les bots, qui agissent dans le tick, produisaient l'effet visuel).
@@ -85,7 +88,7 @@ tenir à jour quand l'architecture ou les règles d'un jeu changent.
 ## Lancer et tester
 
 ```
-npm test                      # smoke.mjs (9 jeux, vrais clients WebSocket), fins-de-manche.mjs, bomberman-coincement.mjs, sons.mjs, verifier-circuits.mjs — AVANT CHAQUE PUSH
+npm test                      # smoke.mjs (9 jeux, vrais clients WebSocket), fins-de-manche.mjs, bomberman-coincement.mjs, salle.mjs, sons.mjs, verifier-circuits.mjs — AVANT CHAQUE PUSH
 node server.js                # :3000, ou preview_start via .claude/launch.json
 HUB_TRACE=1 node server.js    # journalise chaque diffusion
 ```

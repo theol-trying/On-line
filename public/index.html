@@ -265,7 +265,7 @@
         <h4>Hasards d'arène</h4>
         <div class="legrow"><span>🛢️</span><b>Baril explosif</b> — tire dessus : il explose en chaîne et blesse tout ce qui est proche (toi compris !)</div>
         <div class="legrow"><span>🟤</span><b>Zone de boue</b> — ralentit les tanks qui la traversent</div>
-        <div class="note">❤ = vies restantes (3 par défaut), aussi affichées en <b>barre de vie</b> au-dessus de chaque tank. Les obus rebondissent (3 fois max) ; les murs clairs sont destructibles. Ajoute des <b>🤖 bots</b> avec le bouton de la barre (au moins 1 humain + 2 participants au total).</div>
+        <div class="note">❤ = vies restantes (3 par défaut), aussi affichées en <b>barre de vie</b> au-dessus de chaque tank. Une manche dure <b>5 minutes au plus</b> : ensuite, le plus de vies gagne (à égalité, le plus d'éliminations). Les obus rebondissent (3 fois max) ; les murs clairs sont destructibles. Ajoute des <b>🤖 bots</b> avec le bouton de la barre (au moins 1 humain + 2 participants au total).</div>
       </div>
     </div>
   </div>
@@ -714,6 +714,14 @@
   <button id="quitFloat" aria-label="quitter la partie en cours">✕ Quitter</button>
   <button id="gmFloat" aria-label="game master">👑</button>
   <div id="repriseOverlay" aria-live="polite"></div>
+  <!-- ===== coupure (expulsé, banni, repris ailleurs, réseau perdu en partie) : app.js · montrerCoupure ===== -->
+  <div id="coupureBox" class="hidden" role="alert">
+    <div class="coupure">
+      <h3 id="coupureTitre"></h3>
+      <p id="coupureTxt"></p>
+      <button id="coupureBtn" class="primary"></button>
+    </div>
+  </div>
   <!-- ===== game master (clé admin seulement) : joueurs, pause, triche ===== -->
   <div id="gmPanel" class="settings hidden" style="width:min(94vw,460px);">
     <div class="shead"><h3>👑 Game master</h3><button class="sclose" aria-label="fermer">✕</button></div>

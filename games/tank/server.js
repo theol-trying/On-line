@@ -21,6 +21,9 @@ const COUNTDOWN_TICKS = 3 * TICK_HZ;
 const TANK_SPD = 2.4, REV = 0.6, ROT = 0.085, SPEED_MUL = 1.5;
 const SHELL_SPD = 6.5, SHELL_LIFE = 110, MAX_BOUNCE = 3, FIRE_COOL = 20, MAX_SHELLS = 2;
 const LIVES = 3, INVULN = 45;
+// Durée maximale d'une manche (22/12) : sans elle, des joueurs partis boire un verre bloquaient la salle pour toujours. 5 min =
+// deux fois la plus longue manche jouée en vrai (147 s) : une partie normale ne la voit jamais. Compte à rebours la dernière minute.
+const TIME_CAP = 300 * TICK_HZ;
 const PU_EVERY = 6 * TICK_HZ, MAX_PU = 3, PU_R = 11;
 const RAPID_T = 6 * TICK_HZ, TRIPLE_T = 8 * TICK_HZ, SPEED_T = 8 * TICK_HZ, PIERCE_T = 8 * TICK_HZ, SHIELD_CAP = 2;
 const MINE_ARM = 20, MINE_R = 30, MINE_CAP = 3, MINE_CD = 8;   // MINE_CD : délai mini (ticks) entre 2 mines d'un même joueur
@@ -194,11 +197,21 @@ export function createTank(room) {
     gameState = 'lobby'; winner = null; fx = []; shells = []; mines = []; pickups = [];
     for (const p of players) { p.playing = false; p.alive = false; p.inputs = { left: false, right: false, fwd: false, back: false, fire: false }; }
   }
-  function endRound() {
+  // temps : fin par le temps (TIME_CAP) → l'équipe qui a le plus de vies, puis le plus d'éliminations ; égalité parfaite = nul
+  function endRound(temps) {
     gameState = 'over'; endTick = tick;
     const s = aliveTeams();
-    winner = s.size === 1 ? [...s][0] : -1;
-    classerManche(players, winner);                    // places : une seule vérité, commune aux 7 jeux (games/fin-manche.js)
+    if (temps && s.size > 1) {
+      const pts = {}; for (const t of s) pts[t] = 0;
+      for (const p of players) if (p.playing && s.has(p.team)) pts[p.team] += (p.alive ? Math.max(0, p.lives) * 1000 : 0) + p.kills;
+      const max = Math.max(...Object.values(pts)), tete = [...s].filter(t => pts[t] === max);
+      winner = tete.length === 1 ? tete[0] : -1;
+      classerManche(players, winner, { score: p => (p.alive ? pts[p.team] : 0) });
+      fx.push({ type: 'timeup' });
+    } else {
+      winner = s.size === 1 ? [...s][0] : -1;
+      classerManche(players, winner);                  // places : une seule vérité, commune aux 7 jeux (games/fin-manche.js)
+    }
     if (winner >= 0) { players.forEach(p => { if (p.playing && p.team === winner) p.score++; }); match.apresManche(players, winner); }   // match en N manches : games/match.js
     recordRound();
   }
@@ -708,6 +721,7 @@ export function createTank(room) {
       if (consumed) shells.splice(i, 1);
     }
     if (aliveTeams().size <= 1) endRound();
+    else if (tick >= TIME_CAP) endRound(true);
   }
 
   function snapshot() {
@@ -716,6 +730,7 @@ export function createTank(room) {
     if (sendGrid) lastGrid = g;
     return {
       gs: gameState, count: gameState === 'countdown' ? Math.max(0, Math.ceil((countdownUntil - tick) / TICK_HZ)) : 0,
+      tl: (gameState === 'play' && TIME_CAP - tick <= 60 * TICK_HZ) ? Math.max(0, Math.ceil((TIME_CAP - tick) / TICK_HZ)) : null,   // secondes restantes, la dernière minute seulement (comme Pong)
       round, winner, fx, connected: connectedCount(), botCount, maxBots: maxBots(), botDiff, mode, nteams, winTarget: match.cible, match: match.etat(players), gen: arenaStyle, ff,
       ag: G,                                                                       // côté de la grille : le client recale ARENA = ag × BLK
       grid: sendGrid ? g : undefined,

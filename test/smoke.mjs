@@ -58,7 +58,7 @@ const serveurVivant = () => srvSorti === null;
 /* ---------- client ---------- */
 function client(nom, jeton) {
   const c = { nom, cache: null, etats: new Set(), fx: 0, msgs: 0, erreurs: [], dernier: null, refus: 0, sansG: 0, sansFx: 0, av: 0, lb: {} };
-  c.ws = new WebSocket(URL_WS + (jeton ? '?t=' + encodeURIComponent(jeton) : ''));
+  c.ws = new WebSocket(URL_WS + '?v=2' + (jeton ? '&t=' + encodeURIComponent(jeton) : ''));   // v=2 : lit les suites de tableaux, comme app.js
   c.ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch { c.erreurs.push('JSON illisible'); return; }
     if (m.t === 'denied' || m.t === 'notready') { c.refus++; if (m.t === 'notready') c.notready = m; return; }
@@ -79,7 +79,12 @@ function client(nom, jeton) {
     s.fx = part.fx || [];
     if (part.pd && prec && Array.isArray(prec.players)) {
       const arr = prec.players.slice();
-      for (const d of part.pd) { const i = d[0]; if (i >= 0 && i < arr.length) arr[i] = Object.assign({}, arr[i], d[1]); }
+      for (const d of part.pd) {
+        const i = d[0]; if (!(i >= 0 && i < arr.length)) continue;
+        const av = arr[i], o = Object.assign({}, av, d[1]);
+        if (d[2]) for (const f in d[2]) o[f] = (av[f] || []).slice(0, d[2][f][0]).concat(d[2][f][1]);
+        arr[i] = o;
+      }
       s.players = arr;
     }
     delete s.pd;

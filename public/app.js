@@ -16,6 +16,15 @@ const garderJeton = t => { try { sessionStorage.setItem('pong-lan-token', t); } 
 const lireLS = (k, def) => { try { return localStorage.getItem(k); } catch (e) { return def === undefined ? null : def; } };
 const ecrireLS = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const lireJSON = (s, def) => { try { const v = JSON.parse(s); return (v && typeof v === 'object') ? v : def; } catch (e) { return def; } };
+// Numéro d'appareil : tiré au hasard une fois, gardé d'un onglet à l'autre (le jeton ci-dessus, lui, est propre à l'onglet).
+// Il ne dit rien du joueur ; il sert au hub à faire tenir un bannissement dans un nouvel onglet.
+const monAppareil = (() => {
+  let v = lireLS('pong-lan-appareil', '') || '';
+  if (/^[0-9a-f]{32}$/.test(v)) return v;
+  try { v = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => ('0' + x.toString(16)).slice(-2)).join(''); } catch (e) { return ''; }
+  ecrireLS('pong-lan-appareil', v);
+  return v;
+})();
 let you = { id: null, name: '', token: lireJeton() };
 let myName = (lireLS('pong-lan-name', '') || '').slice(0, 12);
 let gamesMeta = [], activeId = null;
@@ -690,17 +699,48 @@ document.addEventListener('visibilitychange', () => {
   if (enVeille) { enVeille = false; connect(); }
 });
 
-let coupure = '', exclusMin = 0;                                            // raison d'une fermeture annoncée par le hub ('remplace' | 'plein')
+/* Coupure visible EN PARTIE (22/12). Le statut de l'en-tête est masqué pendant une manche : un joueur expulsé, banni ou qui
+   perdait le réseau voyait un plateau figé, sans explication ni moyen de revenir. Voile plein écran avec un message et,
+   quand le retour dépend de lui, un bouton. Jamais de focus automatique sur ce bouton : Espace est souvent tenu (tir, turbo). */
+const coupureBox = document.getElementById('coupureBox'), coupureTitre = document.getElementById('coupureTitre');
+const coupureTxt = document.getElementById('coupureTxt'), coupureBtn = document.getElementById('coupureBtn');
+function montrerCoupure(titre, txt, bouton) {
+  if (!coupureBox) return;
+  coupureTitre.textContent = titre; coupureTxt.textContent = txt;
+  coupureBtn.style.display = bouton ? '' : 'none'; coupureBtn.textContent = bouton || '';
+  coupureBox.classList.remove('hidden');
+}
+function cacherCoupure() { if (coupureBox) coupureBox.classList.add('hidden'); }
+if (coupureBtn) coupureBtn.onclick = () => { coupure = ''; coupureBtn.style.display = 'none'; coupureTxt.textContent = 'Connexion…'; connect(); };
+// Coupure durable (expulsé, banni, repris ailleurs) : on ferme le jeu en cours — plateau figé et bruit de moteur compris. La
+// reconnexion le recharge (message « hello »).
+function fermerJeu() {
+  if (mod && mod.teardown) { try { mod.teardown(); } catch (e) {} }
+  mod = null; modId = null; modReady = false; loadingId = null;
+  document.body.classList.remove('playing'); document.body.classList.remove('fin'); document.body.classList.remove('paused');
+  document.querySelectorAll('.game-root').forEach(r => r.classList.add('hidden'));
+  silence();
+}
+
+let coupure = '', exclusMin = 0;                                            // raison d'une fermeture annoncée par le hub ('remplace' | 'plein' | 'exclu')
+let reconnT = 0;
 function connect() {
+  clearTimeout(reconnT);
   setStatus('Connexion…', '');
   const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';   // wss en ligne (HTTPS Render), ws en LAN local
-  ws = new WebSocket(`${wsProto}//${location.host}${you.token ? '/?t=' + encodeURIComponent(you.token) : ''}`);
-  ws.onopen = () => { if (adminKey) { send({ t: 'auth', key: adminKey }); if (lireLS('pong-lan-triche', '') === '1') send({ t: 'triche', on: true }); } if (myName) send({ t: 'name', name: myName }); if (myAvatar) send({ t: 'avatar', a: myAvatar }); startPing(); };
+  // v=2 : ce client sait lire les suites de tableaux (3e élément de `pd`, plus bas) ; d : numéro d'appareil
+  const q = ['v=2'].concat(monAppareil ? ['d=' + monAppareil] : [], you.token ? ['t=' + encodeURIComponent(you.token)] : []);
+  // Chaque gestionnaire ne sert que SA connexion. Au retour de veille, l'ancienne peut se fermer bien après l'ouverture de la
+  // nouvelle : son « remplacé » marquait alors la page comme reprise ailleurs, et la coupure suivante n'était jamais rétablie.
+  const moi = ws = new WebSocket(wsProto + '//' + location.host + '/?' + q.join('&'));
+  ws.onopen = () => { if (ws !== moi) { try { moi.close(); } catch (e) {} return; } if (adminKey) { send({ t: 'auth', key: adminKey }); if (lireLS('pong-lan-triche', '') === '1') send({ t: 'triche', on: true }); } if (myName) send({ t: 'name', name: myName }); if (myAvatar) send({ t: 'avatar', a: myAvatar }); startPing(); };
   ws.onmessage = e => {
+    if (ws !== moi) return;
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.t === 'hello') {
       you = { id: m.you.id, name: m.you.name, token: m.you.token };
       if (m.you.token) garderJeton(m.you.token);
+      cacherCoupure();
       gamesMeta = m.games || []; activeId = m.active;
       statusDot.className = 'ok'; renderMenu(); loadModule(activeId);
     } else if (m.t === 'room') {
@@ -784,7 +824,13 @@ function connect() {
       // tampons d'interpolation des jeux gardent ainsi leurs valeurs d'origine.
       if (part.pd && prevS && Array.isArray(prevS.players)) {
         const arr = prevS.players.slice();
-        for (const d of part.pd) { const i = d[0]; if (i >= 0 && i < arr.length) arr[i] = Object.assign({}, arr[i], d[1]); }
+        for (const d of part.pd) {
+          const i = d[0]; if (!(i >= 0 && i < arr.length)) continue;
+          const av = arr[i], o = Object.assign({}, av, d[1]);
+          // suites : { champ: [longueur gardée, éléments ajoutés] } — la traînée de Tron ne voyage plus en entier à chaque pas
+          if (d[2]) for (const f in d[2]) o[f] = (av[f] || []).slice(0, d[2][f][0]).concat(d[2][f][1]);
+          arr[i] = o;
+        }
         s.players = arr;
       }
       delete s.pd;                                            // les modules de jeu ne voient jamais le delta
@@ -802,19 +848,27 @@ function connect() {
     }
   };
   ws.onclose = () => {
+    if (ws !== moi) return;
     if (coupure === 'remplace') {                            // repris par un autre onglet : on n'y revient que sur demande
-      setStatus('Ouvert dans un autre onglet — touche ici pour reprendre', 'off');
-      msgTxt.onclick = () => { msgTxt.onclick = null; coupure = ''; connect(); };
+      setStatus('Ouvert dans un autre onglet', 'off'); fermerJeu();
+      montrerCoupure('Ouvert dans un autre onglet', 'Tu joues maintenant dans l\'autre onglet.', 'Reprendre ici');
       return;
     }
-    if (coupure === 'plein') { coupure = ''; setStatus('Salle pleine — nouvel essai dans 30 s', 'off'); setTimeout(connect, 30000); return; }
+    if (coupure === 'plein') {
+      coupure = ''; setStatus('Salle pleine — nouvel essai dans 30 s', 'off'); reconnT = setTimeout(connect, 30000);
+      if (document.body.classList.contains('playing')) montrerCoupure('Salle pleine', 'Nouvel essai automatique dans 30 secondes.', '');
+      return;
+    }
     if (coupure === 'exclu') {                               // exclu : on ne revient que sur demande, une fois l'exclusion finie
-      setStatus(exclusMin ? 'Banni par le game master pour ' + (exclusMin >= 60 ? '1 h' : exclusMin + ' min') + ' — touche ici pour réessayer' : 'Expulsé par le game master — touche ici pour revenir', 'off');
-      msgTxt.onclick = () => { msgTxt.onclick = null; coupure = ''; connect(); };
+      const duree = exclusMin >= 60 ? '1 heure' : exclusMin + ' minute' + (exclusMin > 1 ? 's' : '');
+      setStatus(exclusMin ? 'Banni par le game master' : 'Expulsé par le game master', 'off'); fermerJeu();
+      if (exclusMin) montrerCoupure('⛔ Banni par le game master', 'Tu pourras revenir dans ' + duree + '.', 'Réessayer');
+      else montrerCoupure('👢 Expulsé par le game master', 'Tu peux revenir tout de suite.', 'Revenir');
       return;
     }
     if (enVeille) { setStatus('En veille — revenez sur l\'onglet pour reprendre', 'off'); return; }   // coupure voulue : pas de reconnexion
-    setStatus('Déconnecté — reconnexion…', 'off'); setTimeout(connect, 1000);
+    setStatus('Déconnecté — reconnexion…', 'off'); reconnT = setTimeout(connect, 1000);
+    if (document.body.classList.contains('playing')) montrerCoupure('Connexion perdue', 'Reconnexion automatique en cours…', '');
   };
 }
 

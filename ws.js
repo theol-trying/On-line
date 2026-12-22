@@ -133,9 +133,15 @@ export function attachWebSocket(server, onConnection) {
       'Upgrade: websocket\r\nConnection: Upgrade\r\n' +
       `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
     );
-    let token = null;
-    try { token = new URL(req.url, 'http://x').searchParams.get('t'); } catch {}
+    let q = null;
+    try { q = new URL(req.url, 'http://x').searchParams; } catch {}
+    const token = q && q.get('t');
     const conn = makeConn(socket);
+    // d = numéro tiré au hasard par le navigateur et gardé d'un onglet à l'autre (le jeton, lui, est propre à l'onglet) : un
+    // bannissement tient donc même dans un nouvel onglet. v=2 = le client sait lire les suites de tableaux (cf. hub.js · step).
+    const d = q && q.get('d');
+    conn.appareil = d && /^[0-9a-f]{32}$/.test(d) ? d : '';
+    conn.suites = !!q && q.get('v') === '2';
     // Adresse du visiteur (plafond par provenance, cf. hub.js). En ligne, Render passe par Cloudflare : CF-Connecting-IP
     // porte l'adresse réelle ; à défaut, la PREMIÈRE entrée de X-Forwarded-For. En LAN : l'adresse de la socket.
     const derriereProxy = !!process.env.RENDER;          // en LAN, personne ne réécrit ces en-têtes : on ne les croit pas

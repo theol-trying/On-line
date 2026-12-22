@@ -269,11 +269,19 @@ function hydrate(d) {
   if (effaces.size) { effaces.clear(); planifierSave(); }
 }
 // Fusion générique d'une entrée : records « au plus grand » (best*, most*) → max, « au plus petit »
-// (fastest*, fewest*) → min, compteurs → somme. Aucun des 6 jeux n'a d'autre sorte de champ.
+// (fastest*, fewest*) → min, compteurs → somme. Micro Machines a deux records de TEMPS, où 0 veut dire « aucun » et où le
+// plus petit gagne : bestLap (nommé best*, il était fusionné au plus LENT) et bl, un par circuit (il était ignoré).
+const plusCourt = (x, y) => (!(x > 0) ? y : !(y > 0) ? x : Math.min(x, y));
 function fusionEntree(a, b) {
   for (const k in b) {
     if (!own(b, k) || k === 'name') continue;
     const x = a[k], y = b[k];
+    if (k === 'bestLap') { a[k] = plusCourt(x, y) || 0; continue; }
+    if (k === 'bl' && y && typeof y === 'object') {
+      const bl = x && typeof x === 'object' ? x : (a[k] = {});
+      for (const c in y) if (own(y, c)) bl[c] = plusCourt(own(bl, c) ? bl[c] : 0, y[c]);
+      continue;
+    }
     if (typeof y !== 'number') { if (x === undefined || x === null) a[k] = y; continue; }
     if (typeof x !== 'number') a[k] = y;
     else if (/^(best|most)/.test(k)) a[k] = Math.max(x, y);
