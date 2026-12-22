@@ -12,9 +12,10 @@ import snake from './games/snake/server.js';
 import sumo from './games/sumo/server.js';
 import foot from './games/foot/server.js';
 import patate from './games/patate/server.js';
+import golf from './games/golf/server.js';
 import micro from './games/micro/server.js';
 
-const GAMES = { [pong.meta.id]: pong, [tron.meta.id]: tron, [tank.meta.id]: tank, [bomb.meta.id]: bomb, [snake.meta.id]: snake, [sumo.meta.id]: sumo, [foot.meta.id]: foot, [patate.meta.id]: patate, [micro.meta.id]: micro };   // registre : ajouter un jeu = l'importer et l'ajouter ici
+const GAMES = { [pong.meta.id]: pong, [tron.meta.id]: tron, [tank.meta.id]: tank, [bomb.meta.id]: bomb, [snake.meta.id]: snake, [sumo.meta.id]: sumo, [foot.meta.id]: foot, [patate.meta.id]: patate, [micro.meta.id]: micro, [golf.meta.id]: golf };   // registre : ajouter un jeu = l'importer et l'ajouter ici
 const META = Object.values(GAMES).map(g => g.meta);
 const DEFAULT_ID = pong.meta.id;
 
