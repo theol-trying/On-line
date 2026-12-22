@@ -13,7 +13,7 @@ import { creerMatch } from '../match.js';
 const GID = 'golf', MAX_SEATS = 10;
 const triche = p => !!(p && p.member && p.member.triche);   // mode triche du game master (clé admin, posé par le hub)
 const COUNTDOWN_TICKS = 3 * TICK_HZ, CARTE_TICKS = CARTE_S * TICK_HZ, FIN_TICKS = Math.round(2.2 * TICK_HZ);
-const PLOUF_TICKS = 26, ESSAIS_PAR_TICK = 14;               // balle à l'eau : replacée ~0,9 s plus tard · coups simulés par tick, tous bots confondus
+const BOTS_S = 10, PLOUF_TICKS = 26, ESSAIS_PAR_TICK = 14;               // balle à l'eau : replacée ~0,9 s plus tard · coups simulés par tick, tous bots confondus
 const TEAM_COUNT = { ffa: 0, '2v2': 2, '2v2v2': 3, '3v3': 2, '4v4': 2, '2v2v2v2': 4, '3v3v3': 3, '5v5': 2, '2v2v2v2v2': 5 };
 const numTeamsFor = (m, N) => (m === 'ffa' ? N : TEAM_COUNT[m]);
 function validModes(N) {
@@ -103,8 +103,9 @@ export function createGolf(room) {
     if (rentree) {
       const N = nParts; p.pts += Math.max(1, N - arrivees); arrivees++; if (s === 1) p.hio++; else if (s < par) p.birdies++;
       fx.push({ type: 'trou', x: r1(p.b.x), y: r1(p.b.y), seat: p.seat, c: s, par, r: arrivees });
-      const reste = actifs().length, total = enLice().length;
-      if (reste && total >= 2 && (total - reste) * 2 >= total && limite - ht > DELAI_S * TICK_HZ) { limite = ht + DELAI_S * TICK_HZ; fx.push({ type: 'delai', s: DELAI_S }); }   // la moitié est rentrée : les derniers ont 20 s
+      // la moitié des HUMAINS est rentrée : les derniers ont 20 s (les bots, vite finis, ne pressent personne) ; plus aucun humain en jeu : 10 s pour les bots
+      const humain = p => p.member && !p.bot, H1 = enLice().filter(humain), base = H1.length ? H1 : enLice(), reste = base.filter(p => p.st !== 2).length, s0 = !reste ? BOTS_S : base.length >= 2 && (base.length - reste) * 2 >= base.length ? DELAI_S : 0;
+      if (s0 && actifs().length && limite - ht > s0 * TICK_HZ) { limite = ht + s0 * TICK_HZ; if (reste) fx.push({ type: 'delai', s: s0 }); }
     } else { fx.push({ type: 'rate', x: r1(p.b.x), y: r1(p.b.y), seat: p.seat, c: s }); p.b.vx = p.b.vy = 0; p.b.repos = true; }
   }
   const cleEquipe = t => { const M = enLice().filter(p => p.team === t), n = M.length || 1, s = f => M.reduce((a, p) => a + f(p), 0) / n; return course ? [-s(p => p.pts), s(p => p.total), s(p => p.temps)] : [s(p => p.total), s(p => p.temps), 0]; };

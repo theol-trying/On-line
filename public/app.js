@@ -666,7 +666,7 @@ function renderMenu() {
 }
 
 /* ---------- identité visuelle de la page selon le jeu actif ---------- */
-const GAME_SUB = { pong: 'Arcade néon · duel de raquettes', tron: 'Cyber-grid · light cycles', tank: 'Combat blindé · quatre terrains', snake: 'Jardin · serpents gourmands', bomb: 'Labyrinthe explosif · trois décors', sumo: 'Dohyō · pousse-les hors du cercle', foot: 'Stade de nuit · une cage chacun', patate: 'Pique-nique · refile la patate avant le boum', micro: 'Tables et circuits-jouets · course de petites voitures', golf: 'Vingt trous · quatre mondes · tous en même temps' };
+const GAME_SUB = { pong: 'Duel de raquettes · quatre bornes', tron: 'Motos de lumière · quatre secteurs', tank: 'Combat blindé · quatre terrains', snake: 'Serpents gourmands · quatre saisons', bomb: 'Labyrinthe explosif · trois décors', sumo: 'Dohyō · pousse-les hors du cercle', foot: 'Stade de nuit · une cage chacun', patate: 'Refile-la avant le boum · trois lieux', micro: 'Petites voitures · douze circuits', golf: 'Vingt trous · quatre mondes' };
 const GAME_TITLE = { pong: 'PONG', tron: 'TRON', tank: 'TANKS', snake: 'SNAKE', bomb: 'BOMBERMAN', sumo: 'SUMO', foot: 'FOOT', patate: 'PATATE CHAUDE', micro: 'MICRO MACHINES', golf: 'MINI-GOLF' };
 function setGameSkin(id) {
   const b = document.body;

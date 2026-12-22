@@ -82,7 +82,7 @@ export default (function () {
       const h = `${(window.__AV && window.__AV(p.name)) || ''}<span class="sg" style="opacity:.8">${SEAT_GLYPH[i % SEAT_GLYPH.length]}</span> ${esc(p.name || ('P' + (i + 1)))} ${snap.match ? `<span class="sc" title="manches gagnées" style="letter-spacing:1px">${pastillesTexte(p.score, snap.match.n)}</span> ` : ''}${tags}`;
       if (c._pn !== h) { c._pn = h; c.querySelector('.pn').innerHTML = h; }
       let t = 'prêt';
-      if (p.playing) { const tot = p.tot + (p.st === 2 ? 0 : p.c), e = p.tot - parJoue(p); t = !p.alive ? '✖ parti' : (p.st === 2 && p.cs.length ? '⛳ ' : p.st === 3 ? '💦 ' : p.st === 1 ? '◌ ' : '● ') + (p.st === 2 ? 'fini en ' + p.cs[p.cs.length - 1] : p.c + ' coup' + (p.c > 1 ? 's' : '')) + ' · ' + (course ? p.pts + ' pts' : 'total ' + tot + (p.cs.length ? ' (' + ecart(e) + ')' : '')); }
+      if (p.playing) { const tot = p.tot + (p.st === 2 ? 0 : p.c), e = p.tot - parJoue(p); t = !p.alive ? '✖ parti' : (p.st === 2 && p.cs.length ? '⛳ ' : p.st === 3 ? '💦 ' : p.st === 1 ? '◌ ' : '● ') + (p.st === 2 && p.cs.length ? (p.cs[p.cs.length - 1] === p.c ? 'en ' : 'raté : ') + p.cs[p.cs.length - 1] : p.c + ' coup' + (p.c > 1 ? 's' : '')) + ' · ' + (course ? p.pts + ' pts' : 'total ' + tot + (p.cs.length ? ' (' + ecart(e) + ')' : '')); }
       const lv = c.querySelector('.lv'); lv.style.color = col; if (c._lv !== t) { c._lv = t; lv.textContent = t; }
     });
   }
@@ -300,8 +300,8 @@ export default (function () {
   };
   const onKeyUp = e => { if (e.key === ' ') { charger(false); return; } if (Object.prototype.hasOwnProperty.call(CLE, e.code)) tourner(CLE[e.code], false); };
   const onBlur = () => { touches.g = touches.d = false; charge = 0; glisse = null; vise = null; };
-  function joyAna(dx, dy, fin) {                            // stick tiré en arrière = visée ; relâché = coup (annulé si la page passe en arrière-plan)
-    if (fin) { const v = vise; vise = null; if (v && v.src === 'stick' && !document.hidden && document.hasFocus()) tirer(v.a, v.p); return; }
+  function joyAna(dx, dy, fin, annule) {                            // stick tiré en arrière = visée ; relâché = coup (annulé si la page passe en arrière-plan)
+    if (fin) { const v = vise; vise = null; if (v && v.src === 'stick' && !annule) tirer(v.a, v.p); return; }
     const d = Math.hypot(dx, dy); if (d < 0.05 || !peutTirer()) { if (vise && vise.src === 'stick' && d >= 0.05) vise = null; else if (vise && vise.src === 'stick' && d < 0.05) vise = null; return; } unlockAudio(); vise = { a: Math.atan2(-dy, -dx), p: Math.min(1, Math.max(0.03, (d - 0.25) / 0.75)), src: 'stick' };
   }
   let cable = false;

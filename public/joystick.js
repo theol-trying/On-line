@@ -31,7 +31,7 @@ const CARTES = {
 };
 
 let jeu = null, projeteur = null;                      // projeteur(dx, dy) → id | null (Pong : dépend du bord)
-let analogique = null;                                 // analogique(dx, dy, fin) : le jeu lit le stick tel quel (Micro Machines : cap absolu)
+let analogique = null;                                 // analogique(dx, dy, fin, annule) : le jeu lit le stick tel quel (Micro Machines : cap absolu ; Mini-golf : lance-pierre)
 let doigt = null, ox = 0, oy = 0, axe = '';            // doigt suivi, origine du stick, axe retenu (mode 4)
 let appuyes = [];                                      // ids actuellement « enfoncés »
 let zoneActive = null;
@@ -83,10 +83,10 @@ function dessiner(zone, x, y, visible) {
   knob.style.left = (x - k) + 'px'; knob.style.top = (y - k) + 'px';
 }
 
-function suivre(zone, t, fin) {
+function suivre(zone, t, fin, annule) {
   const r = zone.getBoundingClientRect();
   const x = t.clientX - r.left, y = t.clientY - r.top;
-  if (fin) { doigt = null; axe = ''; actionner([]); if (analogique) analogique(0, 0, true); dessiner(zone, 0, 0, false); return; }
+  if (fin) { doigt = null; axe = ''; actionner([]); if (analogique) analogique(0, 0, true, !!annule); dessiner(zone, 0, 0, false); return; }
   const R = TAILLE * 0.85 * 0.9;
   let dx = x - ox, dy = y - oy, d = Math.sqrt(dx * dx + dy * dy);
   if (d > R) { dx = dx / d * R; dy = dy / d * R; }
@@ -113,7 +113,7 @@ function brancher(zone) {
   const fin = e => {
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
-      if (t.identifier === doigt) { e.preventDefault(); suivre(zone, t, true); }
+      if (t.identifier === doigt) { e.preventDefault(); suivre(zone, t, true, e.type === 'touchcancel'); }
     }
   };
   zone.addEventListener('touchend', fin, { passive: false });
@@ -148,6 +148,6 @@ export function joystickPour(id, proj, ana) {
 
 export function relacherJoystick() {
   if (zoneActive) dessiner(zoneActive, 0, 0, false);
-  if (analogique && doigt !== null) analogique(0, 0, true);
+  if (analogique && doigt !== null) analogique(0, 0, true, true);   // annulé (page quittée, jeu changé) : le Mini-golf ne frappe pas
   doigt = null; axe = ''; actionner([]);
 }
