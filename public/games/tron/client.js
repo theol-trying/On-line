@@ -16,6 +16,7 @@ import { lumiere, creerLumieres } from '../../lumiere.js';      // phares, halos
 import { crepuscule, creerDuel } from '../../crepuscule.js';               // jour → crépuscule pendant que l'arène se referme
 import { creerJournal, blocFin } from '../../finpartie.js';
 import { createStreaks, createCallouts, createHitStop, drawFlash, drawDanger as drawDangerVig, drawSeatChip, streakText, readable, hudK } from '../../exploits.js';   // aides visuelles partagées (enchaînements, arrêt sur image, vignette, pastilles)
+import { creerSecteurs } from './secteurs.js';
 import { creerEcho } from '../../echo-virage.js';                 // chevron immédiat du virage enregistré (file de 2 virages côté serveur)
 import { createRalenti } from '../../ralenti.js';                  // ralenti du dernier crash (rejeu des ~1,4 s finales à 0,4×)
 import { drawPodium, podiumEntries } from '../../podium.js';       // podium canvas de fin de manche (pièce = la moto du jeu)
@@ -78,6 +79,7 @@ const BREAK_MSG = { i: '⊘', t: 'Casse-mur consommé' };
 const SHRINK_MSG = { i: '⚠', t: 'L’arène se referme !' };
 // Thèmes (sélecteur du shell). glow = rendu additif lumineux (Néon/CRT) ; le thème Clair remplace la lueur
 // par des ombres portées. scan = lignes de balayage cathodiques pré-rendues dans le décor.
+const SECTEURS = creerSecteurs();   // quartiers de la grille : un par manche, en thème Néon seulement
 const THEMES = {
   neon: { id: 'neon', bg: '#05060e', field: '#0a0c1a', field2: '#121b36', accent: '#1fe0ff', accent2: '#ff3dbb', laser: '#ff3358', wall: '#150a16', rim: '#0f1426',
     gridA: 0.07, majA: 0.2, ink: '#eaffff', sub: 'rgba(200,240,255,0.68)', veil: 'rgba(3,5,12,0.68)', titleFill: 'rgba(8,30,42,0.9)', glow: true, scan: false },
@@ -149,7 +151,7 @@ function picto(g, t, x, y, s, col) {
 
 export default (function () {
   let A, send, root, cv, ctx, togglePanel = () => {}, closePanels = () => {};
-  let CC = PAL.normal, TEAMCC = TEAMPAL.normal, TH = THEMES.neon, FX = 1;
+  let CC = PAL.normal, TEAMCC = TEAMPAL.normal, TH = THEMES.neon, FX = 1, secteur = -1;
   let mySeat = -1, snap = null, prevSnap = null, prevGs = 'lobby', teamMode = false, endShown = false, inGamePrev = false, prevRound = -1, lastCount = -1, prevSd = false, prevShrink = 0, prevBoost = false;
   let board = [], buf = [];
   // effets ponctuels (tous plafonnés) : éclats voxel, étincelles, ondes, éclairs, libellés, traînées coupées, motos qui se dérésolvent, braises de boost
@@ -191,9 +193,14 @@ export default (function () {
   const clampG = (v, n) => Math.max(0, Math.min(n - 1, v));
   function applyColors() {
     CC = PAL[A.palette] || PAL.normal; TEAMCC = TEAMPAL[A.palette] || TEAMPAL.normal; FX = A.reduceFx ? 0 : 1; TH = THEMES[A.theme] || THEMES.neon;
+    if (TH.id === 'neon' && secteur >= 0) TH = Object.assign({}, THEMES.neon, SECTEURS[secteur]);
     decorKey = ''; motoCache = {}; motoN = 0; puCache = {}; puN = 0; tsCache = {}; hazPat = null; coneG = null;
   }
 
+  function choisirSecteur(m) {                            // déduit du numéro de manche : le même pour tout le monde
+    const k = Math.max(0, (m.round | 0) - 1) % SECTEURS.length; if (k === secteur) return;
+    secteur = k; document.body.setAttribute('data-trsect', SECTEURS[k].sec); applyColors();
+  }
   function resizeCanvas() {
     const dpr = window.devicePixelRatio || 1;
     const size = arenaSize({ max: 760 });
@@ -293,6 +300,7 @@ export default (function () {
     if (m.gs === 'play' || m.gs === 'countdown') closePanels();
     const tNow = performance.now();
     RL.push(m, tNow);                                    // tampon du ralenti : avant tout le reste (il se vide seul au changement de manche)
+    choisirSecteur(m);
     if (m.round !== prevRound) {
       pendingEnd = false; overT0 = 0; podSnap = null; podList = null;
       J.fin(); LUM.vider(); duskT = 0; jLast = 0;
@@ -571,7 +579,7 @@ export default (function () {
   // de tracés cuits UNE fois — redessiné seulement si la taille, la grille, le thème ou le contraste change.
   let decorCv = null, decorKey = '', sweepCv = null, streakCv = null, hazPat = null;
   function ensureDecor() {
-    const key = cv.width + '|' + GW + '|' + TH.id + '|' + (A.contrast ? 1 : 0);
+    const key = cv.width + '|' + GW + '|' + TH.id + '|' + (TH.sec || '') + '|' + (A.contrast ? 1 : 0);
     if (decorCv && key === decorKey) return;
     decorKey = key;
     if (!decorCv) decorCv = document.createElement('canvas');
@@ -591,6 +599,7 @@ export default (function () {
       if (rnd() < 0.16) { g.strokeStyle = rgbStr(ac, dark ? 0.06 : 0.1); g.lineWidth = 0.6; g.strokeRect(x + P * 0.18, y + P * 0.18, P * 0.64, P * 0.64); }
       if (rnd() < 0.08) { g.fillStyle = rgbStr(ac, dark ? 0.4 : 0.35); g.fillRect(x + P - 3.2, y + 1.8, 1.4, 1.4); }
     }
+    if (TH.motif && !hc) { g.save(); TH.motif(g, { W, C, rnd }); g.restore(); }   // motif du secteur (circuits, hexagones, fissures, étoiles)
     // 3) grain
     for (let k = 0; k < 2600; k++) { const s = 0.5 + rnd() * 0.8; g.fillStyle = rnd() < 0.5 ? `rgba(255,255,255,${dark ? 0.035 : 0.25})` : `rgba(0,0,0,${dark ? 0.12 : 0.04})`; g.fillRect(rnd() * W, rnd() * W, s, s); }
     // 4) grille fine (seulement si les cases font ≥ 5 px à l'écran : sinon moiré) puis grille majeure lumineuse
@@ -933,6 +942,7 @@ export default (function () {
     if (!FX) return;
     ctx.save();
     if (TH.glow) ctx.globalCompositeOperation = 'lighter';
+    if (TH.vie) TH.vie(ctx, now / 1000, ARENA, GW, CELL);   // paquets de données sur la grille, bulles, braises, étoiles
     if (sweepCv) { const y = ((now / 6500) % 1) * (ARENA + 160) - 80; ctx.globalAlpha = 1; ctx.drawImage(sweepCv, 0, y, ARENA, 80); }   // balayage du sol réfléchissant (barre roulante en CRT)
     if (streakCv) for (const r of AMB_RAIN) { const y = (r.ph + now / 1000 * r.v) % (ARENA + r.l) - r.l; ctx.globalAlpha = 0.18 + 0.12 * Math.sin(now / 600 + r.ph); ctx.drawImage(streakCv, r.x * ARENA, y, 1.1, r.l); }
     // scintillements : quelques nœuds de la grille majeure s'allument brièvement
@@ -1358,7 +1368,7 @@ export default (function () {
       if (FX && TH.glow) { ctx.shadowColor = TH.accent; ctx.shadowBlur = 20; }
       ctx.fillStyle = TH.ink; ctx.font = titleFont(n > 0 ? 64 : 40); ctx.fillText(n > 0 ? String(n) : 'GO', 0, 3);
       ctx.restore();
-      ctx.fillStyle = TH.ink; spacedFit(ctx, n > 0 ? 'INITIALISATION DE LA GRILLE' : 'EN PISTE !', c, c + 72 + rd(11) * 0.7, rd(11), 2.4);
+      ctx.fillStyle = TH.ink; spacedFit(ctx, n > 0 ? (TH.nom ? 'SECTEUR · ' + TH.nom.toUpperCase() : 'INITIALISATION DE LA GRILLE') : 'EN PISTE !', c, c + 72 + rd(11) * 0.7, rd(11), 2.4);
     }
     if (snap && (snap.gs === 'lobby' || snap.gs === 'paused')) {
       ctx.fillStyle = TH.veil; ctx.fillRect(0, 0, ARENA, ARENA); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

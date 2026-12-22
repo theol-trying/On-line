@@ -334,6 +334,10 @@ body.playing.dock.game-pong.theme-light .stage{ --amb:#e4e8f3;
   background-image:radial-gradient(rgba(20,30,60,.16) 1px, transparent 1.7px), radial-gradient(rgba(20,30,60,.09) 1px, transparent 1.5px); }
 body.playing.dock.game-tron .stage{ --amb:#070810;             /* la grille se prolonge, plus discrète */
   background-image:repeating-linear-gradient(0deg, rgba(31,224,255,.06) 0 1px, transparent 1px 40px), repeating-linear-gradient(90deg, rgba(31,224,255,.06) 0 1px, transparent 1px 40px); }
+/* le fond de page suit le secteur de la manche (data-trsect, thème Néon) */
+body.game-tron[data-trsect=ocean]:not(.theme-light):not(.theme-crt):not(.flat)::before, body.game-tron[data-trsect=ocean]:not(.theme-light):not(.theme-crt):not(.flat)::after{ filter:hue-rotate(26deg); }
+body.game-tron[data-trsect=fournaise]:not(.theme-light):not(.theme-crt):not(.flat)::before, body.game-tron[data-trsect=fournaise]:not(.theme-light):not(.theme-crt):not(.flat)::after{ filter:hue-rotate(-165deg) saturate(1.2); }
+body.game-tron[data-trsect=nebuleuse]:not(.theme-light):not(.theme-crt):not(.flat)::before, body.game-tron[data-trsect=nebuleuse]:not(.theme-light):not(.theme-crt):not(.flat)::after{ filter:hue-rotate(80deg); }
 body.playing.dock.game-tron.theme-crt .stage{ --amb:#03100a;
   background-image:repeating-linear-gradient(0deg, rgba(120,255,170,.07) 0 1px, transparent 1px 40px), repeating-linear-gradient(90deg, rgba(120,255,170,.07) 0 1px, transparent 1px 40px); }
 body.playing.dock.game-tron.theme-light .stage{ --amb:#dfe3ef;
