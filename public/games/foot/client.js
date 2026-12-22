@@ -17,6 +17,7 @@ import { createRalenti } from '../../ralenti.js';                 // ralenti du 
 import { drawPodium, podiumEntries } from '../../podium.js';       // podium canvas (footballeurs) après le ralenti
 import { createDuelCam } from '../../camera-duel.js';              // caméra de duel : 2 joueurs restants + ballon
 import { createEcranFin } from '../../ecran-fin.js';              // fin de manche en plein écran + boutons Relancer / Accueil
+import { creerStade, creerUsure } from './stade.js';               // gradins et public qui réagit, pylônes, filets souples, pelouse qui s'use
 import { boutonMatch, texteMatch, balleDeMatch, titreFin, pastillesTexte } from '../../match.js';   // match en N manches
 
 const DUEL = creerDuel(), duelAnnonce = () => msgGlobal('⚔', 'Duel final !', { color: '#ff5a3c' });
@@ -89,6 +90,9 @@ export default (function () {
   let shakeMag = 0, rafId = 0, destroyed = false, resizeH = null, actx = null, lastFrame = 0;
   let ballSpin = 0, ballPrev = null, trail = [], netHit = {}, lastKill = 0, bumpFlash = {};
   const LUM = creerLumieres(24), J = creerJournal({ pas: 500 });
+  const STADE = creerStade({ rng, oval, lumiere }), USURE = creerUsure();
+  let TR = 40, VK = 0.9;                                // tribunes : largeur de la bande autour de [0, AR]², et réduction de la vue qui leur fait la place
+  const versCadre = v => (v + TR) * VK;                 // repère terrain → repère du cadre (HUD, hors caméra)
   let duskV = 0, sdT0 = 0, jRound = -1, jLast = -1e9, serie = {};
   // musique : recréée à chaque init() et libérée au teardown (dispose() est définitif : écouteur visibilitychange retiré)
   const NOMUSIC = { start() {}, stop() {}, setIntensity() {}, sting() {}, dispose() {} };
@@ -268,7 +272,7 @@ export default (function () {
     EF.suivre(m.gs); applyPlaying(m.gs);
     document.body.classList.toggle('paused', m.gs === 'paused');
     if (m.gs === 'play' || m.gs === 'countdown') closePanels();
-    if (m.round !== prevRound) { prevRound = m.round; buf = []; puffs.length = 0; waves.length = 0; sparks.length = 0; confs.length = 0; texts.length = 0; trail = []; LUM.vider(); gCount = {}; flashes.length = 0; bulbT0 = 0; sdCue = 0; chipUntil = 0; dangerK = 0; bvx = 0; bvy = 0; prevFrz = 0; RL.clear(); pendEnd = false; frzT0 = 0; podSnap = null; CAM.reset(); }
+    if (m.round !== prevRound) { prevRound = m.round; STADE.calme(); USURE.entretien(); netHit = {}; buf = []; puffs.length = 0; waves.length = 0; sparks.length = 0; confs.length = 0; texts.length = 0; trail = []; LUM.vider(); gCount = {}; flashes.length = 0; bulbT0 = 0; sdCue = 0; chipUntil = 0; dangerK = 0; bvx = 0; bvy = 0; prevFrz = 0; RL.clear(); pendEnd = false; frzT0 = 0; podSnap = null; CAM.reset(); }
     buf.push({ t: performance.now(), s: m }); if (buf.length > 10) buf.shift();
     { const tn = performance.now();                      // tampon du ralenti : tous les snapshots, sauf la célébration figée après 0,6 s (sinon le rejeu finirait sur une image immobile)
       if (m.frz && !frzT0) frzT0 = tn;
@@ -345,6 +349,7 @@ export default (function () {
   }
   // fin de manche : journal, fanfare (et, après le ralenti, la carte de fin + le podium) ; carte = true quand on l'appelle en fin de ralenti
   function finManche(m, carte) {
+    if (!A.reduceFx && G && m.winner >= 0) STADE.fete(i => { const p = G[i].owner >= 0 ? m.players[G[i].owner] : null; return !!(p && p.playing && p.team === m.winner); }, performance.now());
     finJournal(m); sound('win'); music.sting('win');
     if (carte) { showEndscreen(m); endShown = true; podT0 = performance.now(); }
   }
@@ -400,8 +405,12 @@ export default (function () {
       return;
     }
     if (f.type === 'deflect') { psound('grab', f.x); return; }
-    if (f.type === 'post') { psound('post', f.x, f.f); if (!A.reduceFx) { sparks.push({ x: f.x, y: f.y, born: now, life: 300 }); LUM.ajouter(f.x, f.y, 36, '#ffffff', 240, 0.5); } if ((f.f || 0) > 0.35) { banner('POTEAU !', K.chalk); sound('ooh'); } return; }
-    if (f.type === 'wall') { psound('wall', f.x, { f: f.f, ter: terId }); return; }   // le bord sonne selon le terrain (panneaux, bande, caoutchouc)
+    if (f.type === 'post') { psound('post', f.x, f.f); if (!A.reduceFx && (f.f || 0) > 0.2) STADE.frisson(f.x, f.y, now); if (!A.reduceFx) { sparks.push({ x: f.x, y: f.y, born: now, life: 300 }); LUM.ajouter(f.x, f.y, 36, '#ffffff', 240, 0.5); } if ((f.f || 0) > 0.35) { banner('POTEAU !', K.chalk); sound('ooh'); } return; }
+    if (f.type === 'wall') {
+      psound('wall', f.x, { f: f.f, ter: terId });
+      if (!A.reduceFx && G && (f.f || 0) > 0.4 && G.some(e => ownerAlive(e) && Math.hypot(e.mx - f.x, e.my - f.y) < halfW(e) + 70)) STADE.frisson(f.x, f.y, now);   // passé tout près de la cage : « oooh »
+      return;
+    }   // le bord sonne selon le terrain (panneaux, bande, caoutchouc)
     if (f.type === 'bump') { psound('bump', f.x); bumpFlash[f.i] = now; if (!A.reduceFx) { LUM.ajouter(f.x, f.y, 70, (f.i % 2) ? '#7ae8ff' : '#ff4fd8', 260, 0.6); waves.push({ x: f.x, y: f.y, r0: 18, r1: 44, born: now, life: 260, col: (f.i % 2) ? '122,232,255' : '255,79,216', lw: 3 }); } return; }
     if (f.type === 'wind') {
       if (f.warn) msgGlobal('🌪', 'Le vent va tourner ' + flecheVent(f.x, f.y) + ' !', { color: '#e4cc93' });
@@ -423,6 +432,7 @@ export default (function () {
     if (f.type === 'goal') {
       psound('goal', f.x);
       netHit[f.seat] = { t: now, x: f.x, y: f.y };
+      if (!A.reduceFx && G) { const m = snap && f.by >= 0 && !f.own ? snap.players[f.by] : null; STADE.but(G.findIndex(e => e.owner === f.seat), i => { const p = m && G[i].owner >= 0 ? snap.players[G[i].owner] : null; return !!(p && p.playing && p.team === m.team); }, now); }
       const col = f.by >= 0 ? colSeat(f.by) : K.chalk;
       if (f.own) banner('CONTRE SON CAMP', K.red, cageNom(f.seat));
       else banner('BUT !', col, f.by >= 0 ? nameOf(f.by) + ' ➜ ' + cageNom(f.seat) : '');
@@ -483,22 +493,19 @@ export default (function () {
     if (!G) return;
     const zn = (snap && snap.zn) || [];
     if (zn !== znRef) { znRef = zn; znKey = JSON.stringify(zn); }   // clé = CONTENU des zones (recalculé seulement quand la référence change) : un snapshot complet identique ne redessine plus le décor
-    const key = cv.width + '|' + formeKey + '|' + terId + '|' + znKey + '|' + (A.contrast ? 1 : 0) + '|' + (A.reduceFx ? 1 : 0);
+    const camps = G.map(e => { const p = e.owner >= 0 && snap ? snap.players[e.owner] : null; return p && p.playing ? colSeat(e.owner) : null; });   // les supporters portent la couleur de leur cage
+    const key = cv.width + '|' + TR + '|' + camps.join() + '|' + formeKey + '|' + terId + '|' + znKey + '|' + (A.contrast ? 1 : 0) + '|' + (A.reduceFx ? 1 : 0);
     if (decorCv && key === decorKey) return;
     decorKey = key;
     if (!decorCv) decorCv = document.createElement('canvas');
     decorCv.width = cv.width; decorCv.height = cv.height;
     const g = decorCv.getContext('2d'), W = AR, L = LOOK(), rnd = rng(0xf007 + Math.round(W) + TERRAINS.indexOf(terId) * 97);
-    g.setTransform(cv.width / W, 0, 0, cv.width / W, 0, 0);
+    { const k = cv.width / (W + 2 * TR); g.setTransform(k, 0, 0, k, TR * k, TR * k);
+      STADE.construire({ G, AR, TR, ter: terId, petit: CVW.clientWidth < 520, px: k, couleur: i => camps[i] }); USURE.pret(AR, terId); }
     let apoMax = 0; G.forEach(e => { if (e.apo > apoMax) apoMax = e.apo; });
     const R = apoMax / Math.cos(Math.PI / G.length);
-    // 1) nuit, foule (visible seulement dans les coins laissés par un triangle, un pentagone…)
-    const nuit = terId === 'glace' ? ['#1a2b3a', '#0b141c'] : terId === 'tempete' ? ['#3a3322', '#16120a'] : terId === 'flipper' ? ['#12072a', '#050212'] : ['#12261b', '#050b08'];
-    const bg = g.createRadialGradient(GC.x, GC.y, R * 0.6, GC.x, GC.y, W * 0.75); bg.addColorStop(0, nuit[0]); bg.addColorStop(1, nuit[1]);
-    g.fillStyle = bg; g.fillRect(0, 0, W, W);
-    const foule = ['#e8413a', '#f2f6ee', '#4a9ee0', '#ffc24a', '#2aaf7a', '#9b6cf0', '#e268b0', '#1a1a1a'];
-    for (let k = 0; k < 1800; k++) { const x = rnd() * W, y = rnd() * W; g.fillStyle = foule[(rnd() * foule.length) | 0]; g.globalAlpha = 0.14 + rnd() * 0.22; g.fillRect(x, y, 1.6 + rnd(), 1.6 + rnd()); }
-    g.globalAlpha = 1;
+    // 1) gradins tout autour (marches, sièges, escaliers, faisceaux) ; le public, lui, est dessiné à chaque image
+    STADE.gradins(g, polyPath);
     // 2) bande de bord + panneaux publicitaires le long de chaque côté (hors cage)
     polyPath(g, -MARGE + 6); g.fillStyle = 'rgba(0,0,0,0.45)'; g.fill();
     polyPath(g, -12); g.fillStyle = L.edge; g.fill();
@@ -574,15 +581,15 @@ export default (function () {
     polyPath(g, -2); g.stroke(); g.shadowBlur = 0;
     if (terId === 'glace') { g.strokeStyle = '#2d7fd0'; g.lineWidth = 1.5; polyPath(g, -5); g.stroke(); }
     // 6) vignette
-    const vg = g.createRadialGradient(W / 2, W / 2, W * 0.38, W / 2, W / 2, W * 0.76); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.42)');
-    g.fillStyle = vg; g.fillRect(0, 0, W, W);
+    const vg = g.createRadialGradient(W / 2, W / 2, W * 0.42, W / 2, W / 2, W * 0.82); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.34)');
+    g.fillStyle = vg; g.fillRect(-TR, -TR, W + 2 * TR, W + 2 * TR);
     // flashs d'appareils photo (après un but) : points fixes dans la bande de tribune, derrière les panneaux et les filets
     bulbs.length = 0;
-    { const rb = rng(0xb01b + Math.round(W)); for (let t = 0; t < 600 && bulbs.length < 30; t++) { const x = 5 + rb() * (W - 10), y = 5 + rb() * (W - 10); let dehors = false; for (let i = 0; i < G.length; i++) { const e = G[i]; if ((x - e.mx) * e.nx + (y - e.my) * e.ny < -27) { dehors = true; break; } } if (dehors) bulbs.push({ x, y, ph: rb() * 6.28, f: 0.02 + rb() * 0.02 }); } }
+    { const rb = rng(0xb01b + Math.round(W)); for (let t = 0; t < 600 && bulbs.length < 30; t++) { const x = 5 - TR + rb() * (W + 2 * TR - 10), y = 5 - TR + rb() * (W + 2 * TR - 10); let dehors = false; for (let i = 0; i < G.length; i++) { const e = G[i]; if ((x - e.mx) * e.nx + (y - e.my) * e.ny < -27) { dehors = true; break; } } if (dehors) bulbs.push({ x, y, ph: rb() * 6.28, f: 0.02 + rb() * 0.02 }); } }
   }
 
   // ───────────────────────── cages ─────────────────────────
-  // Filet extrudé HORS du terrain (profondeur 20), maillage qui ondule quand un but y entre, poteaux et barre ;
+  // Filet souple HORS du terrain (profondeur 20, stade.js) : il respire, se creuse là où le ballon entre puis bat ; poteaux et barre ;
   // une bande à la couleur du propriétaire le long de la ligne ; ses vies en ballons derrière le filet.
   // Cage fermée (équipe éliminée) : planches à rayures rouges et blanches sur toute la bouche.
   function drawGoals(now) {
@@ -603,16 +610,7 @@ export default (function () {
       }
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(p1x + bx, p1y + by); ctx.lineTo(p2x + bx, p2y + by); ctx.lineTo(p2x, p2y); ctx.closePath(); ctx.fill();
-      const hit = netHit[e.owner], age = hit ? now - hit.t : 1e9, ond = !A.reduceFx && age < 900 ? (1 - age / 900) : 0;
-      ctx.strokeStyle = 'rgba(242,246,238,0.55)'; ctx.lineWidth = 0.8; ctx.beginPath();
-      const nl = Math.max(6, Math.round(h * 2 / 7));
-      for (let i = 0; i <= nl; i++) {
-        const u = -h + (2 * h) * i / nl, bulge = ond * 7 * Math.sin(Math.PI * i / nl) * Math.sin(age / 50);
-        const x0 = e.mx + e.tx * u, y0 = e.my + e.ty * u;
-        ctx.moveTo(x0, y0); ctx.lineTo(x0 + bx * (1 + bulge / depth), y0 + by * (1 + bulge / depth));
-      }
-      for (let j = 1; j <= 3; j++) { const k = j / 3; ctx.moveTo(p1x + bx * k, p1y + by * k); ctx.lineTo(p2x + bx * k, p2y + by * k); }
-      ctx.stroke();
+      STADE.filet(ctx, e, h, depth, netHit[e.owner], now, A.reduceFx);
       // cage modifiée par un objet : liseré ambre (mur, rétrécie) ou violet (géante, élargie) qui pulse
       if (e.k !== 1 && !A.reduceFx) { ctx.strokeStyle = e.k < 1 ? '#e0864a' : '#b06cff'; ctx.lineWidth = 6; ctx.globalAlpha = 0.45 + 0.35 * Math.sin(now / 120); ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.stroke(); ctx.globalAlpha = 1; }
       ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.stroke(); ctx.globalAlpha = 1;
@@ -621,10 +619,11 @@ export default (function () {
       for (const [x, y] of [[p1x, p1y], [p2x, p2y]]) { ctx.beginPath(); ctx.arc(x, y, POST_R + 0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       const p = e.owner >= 0 ? snap.players[e.owner] : null;
       if (p && p.playing) {                             // vies : ballons derrière le filet (pleins = restantes)
-        const n = p.lives | 0, sp = 11, ox = e.mx - e.nx * (depth + 8), oy = e.my - e.ny * (depth + 8);
+        const n = p.lives | 0, sp = 12, ox = e.mx - e.nx * (depth + 9), oy = e.my - e.ny * (depth + 9), lg = tot * sp / 2 - 4;
+        ctx.strokeStyle = 'rgba(6,12,9,0.88)'; ctx.lineWidth = 14; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ox - e.tx * lg, oy - e.ty * lg); ctx.lineTo(ox + e.tx * lg, oy + e.ty * lg); ctx.stroke();   // cartouche sombre : lisible devant le public
         for (let i = 0; i < tot; i++) {
           const u = (i - (tot - 1) / 2) * sp, x = ox + e.tx * u, y = oy + e.ty * u;
-          ctx.globalAlpha = i < n ? 1 : 0.25; drawBall(x, y, 4.2, 0, false); ctx.globalAlpha = 1;
+          ctx.globalAlpha = i < n ? 1 : 0.25; drawBall(x, y, 4.6, 0, false); ctx.globalAlpha = 1;
         }
       }
       ctx.restore();
@@ -679,15 +678,15 @@ export default (function () {
   function drawWeather(now, kdt) {
     if (A.reduceFx) { drops.length = 0; return; }
     if (terId === 'boue') {                                 // pluie : traits obliques
-      while (drops.length < 90) drops.push({ x: Math.random() * AR, y: Math.random() * AR, v: 8 + Math.random() * 6 });
+      while (drops.length < 110) drops.push({ x: Math.random() * (AR + 2 * TR) - TR, y: Math.random() * (AR + 2 * TR) - TR, v: 8 + Math.random() * 6 });
       ctx.save(); ctx.strokeStyle = 'rgba(200,220,255,0.28)'; ctx.lineWidth = 1; ctx.beginPath();
-      for (const d of drops) { d.x += d.v * 0.35 * kdt; d.y += d.v * kdt; if (d.y > AR) { d.y = -10; d.x = Math.random() * AR; } if (d.x > AR) d.x -= AR; ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 3, d.y - 9); }
+      for (const d of drops) { d.x += d.v * 0.35 * kdt; d.y += d.v * kdt; if (d.y > AR + TR) { d.y = -TR - 10; d.x = Math.random() * (AR + 2 * TR) - TR; } if (d.x > AR + TR) d.x -= AR + 2 * TR; ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 3, d.y - 9); }
       ctx.stroke(); ctx.restore();
     } else if (terId === 'tempete' && snap && snap.wind) {  // vent : filets de sable qui filent dans son sens
       const wx = snap.wind[0] || 0, wy = snap.wind[1] || 0; if (!wx && !wy) { drops.length = 0; return; }
-      while (drops.length < 60) drops.push({ x: Math.random() * AR, y: Math.random() * AR, v: 5 + Math.random() * 5 });
+      while (drops.length < 70) drops.push({ x: Math.random() * (AR + 2 * TR) - TR, y: Math.random() * (AR + 2 * TR) - TR, v: 5 + Math.random() * 5 });
       ctx.save(); ctx.strokeStyle = 'rgba(255,240,200,0.35)'; ctx.lineWidth = 1.2; ctx.beginPath();
-      for (const d of drops) { d.x += wx * d.v * kdt; d.y += wy * d.v * kdt; if (d.x < -20 || d.x > AR + 20 || d.y < -20 || d.y > AR + 20) { d.x = Math.random() * AR; d.y = Math.random() * AR; } ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - wx * 14, d.y - wy * 14); }
+      for (const d of drops) { d.x += wx * d.v * kdt; d.y += wy * d.v * kdt; if (d.x < -TR - 20 || d.x > AR + TR + 20 || d.y < -TR - 20 || d.y > AR + TR + 20) { d.x = Math.random() * (AR + 2 * TR) - TR; d.y = Math.random() * (AR + 2 * TR) - TR; } ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - wx * 14, d.y - wy * 14); }
       ctx.stroke(); ctx.restore();
     } else drops.length = 0;
   }
@@ -915,7 +914,7 @@ export default (function () {
   function drawFrame(rf) {
     const now = performance.now(), kdt = Math.min(3, Math.max(0.25, (now - (lastFrame || now - 16.7)) / 16.7)); lastFrame = now;
     if (!A.reduceFx && HS.frozen(now)) return;                // arrêt sur image (but) : on garde la dernière image affichée
-    CVW.clientWidth = cv.clientWidth; KH = hudK(CVW, AR, 2.2);   // zoom monde → CSS, lu une fois par image
+    CVW.clientWidth = cv.clientWidth; TR = AR * (CVW.clientWidth < 520 ? 0.03 : 0.062); VK = AR / (AR + 2 * TR); KH = hudK(CVW, AR, 2.2);   // zoom monde → CSS, lu une fois par image
     const sc = cv.width / AR, c = AR / 2;
     let ox = 0, oy = 0;
     if (shakeMag > 0.3 && !A.reduceFx && !rf) { ox = (Math.random() * 2 - 1) * shakeMag; oy = (Math.random() * 2 - 1) * shakeMag; shakeMag *= 0.86; } else shakeMag = 0;
@@ -932,10 +931,14 @@ export default (function () {
       });
       const duel = n === 2 && nT >= 3;               // un 1 contre 1 d'emblée n'est pas un « duel final » : vue entière
       if (duel && V.ball) { const b = V.ball; if (b.x < x0) x0 = b.x; if (b.x > x1) x1 = b.x; if (b.y < y0) y0 = b.y; if (b.y > y1) y1 = b.y; }
-      if (duel) { DP[0].x = x0; DP[0].y = y0; DP[1].x = x1; DP[1].y = y1; }
+      if (duel) { DP[0].x = versCadre(x0); DP[0].y = versCadre(y0); DP[1].x = versCadre(x1); DP[1].y = versCadre(y1); }
       CAM.update(duel ? DP : null, AR, AR, duel, A, now); }
     ctx.save(); CAM.apply(ctx);                              // le décor et les pièces bougent ensemble ; le HUD (plus bas) est hors caméra
-    ensureDecor(); ctx.drawImage(decorCv, 0, 0, AR, AR);
+    ctx.scale(VK, VK); ctx.translate(TR, TR);                // recul : les tribunes tiennent dans la bande TR autour du terrain
+    ensureDecor(); ctx.drawImage(decorCv, -TR, -TR, AR + 2 * TR, AR + 2 * TR);
+    if (!A.contrast) USURE.dessiner(ctx);
+    STADE.public(ctx, now, V && V.ball && V.ball.o < 0 ? V.ball : null, !!(snap && snap.gs === 'play' && !snap.frz), A.reduceFx);
+    STADE.pylones(ctx, now, duskV, A.reduceFx);
     drawBulbs(now);
     if (!A.reduceFx) eclairer(now, V);
     let duskT = 0;
@@ -955,6 +958,7 @@ export default (function () {
         const v = V.pl[p.seat]; if (!v) return;
         const pr = runPhase['p' + p.seat], d = pr ? Math.hypot(v.x - pr.x, v.y - pr.y) : 0;
         runPhase['p' + p.seat] = { x: v.x, y: v.y };
+        if (!rf && snap.gs === 'play') USURE.marquer(p.seat, v.x, v.y, v.a, !!p.tk);
         runPhase[p.seat] = ((runPhase[p.seat] || 0) + (A.reduceFx ? 0 : Math.min(1.2, d * 0.32))) % (Math.PI * 2);
         if ((p.tk || (p.spr && Math.random() < 0.35)) && !A.reduceFx && !rf && Math.random() < 0.6 * kdt) grass(v.x - Math.cos(v.a) * PR, v.y - Math.sin(v.a) * PR, 1, 0.8, v.a + Math.PI);
       });
@@ -994,9 +998,9 @@ export default (function () {
       for (let i = flashes.length - 1; i >= 0; i--) { const q = flashes[i], tt = (now - q.t0) / 320; if (tt >= 1) { flashes.splice(i, 1); continue; } ctx.globalAlpha = 0.6 * (1 - tt); ctx.strokeStyle = K.ink; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(q.x, q.y, 52 * (0.6 + 0.4 * tt), 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; drawFlash(ctx, q.x, q.y, 52, tt); }   // liseré sombre : l'éclat blanc reste visible sur la glace et le sable
       ctx.restore();
     } else if (A.reduceFx) { puffs.length = 0; confs.length = 0; waves.length = 0; sparks.length = 0; flashes.length = 0; }
-    crepuscule(ctx, -24, -24, AR + 48, AR + 48, duskV, { soleil: false, force: A.contrast ? 0.45 : A.reduceFx ? 0.55 : 1 });
+    crepuscule(ctx, -TR - 24, -TR - 24, AR + 2 * TR + 48, AR + 2 * TR + 48, duskV, { soleil: false, force: A.contrast ? 0.45 : A.reduceFx ? 0.55 : 1 });
     ctx.restore();                                         // fin de la caméra de duel
-    if (dangerK > 0.03) { if (!A.reduceFx) drawDanger(ctx, AR, AR, dangerK * 0.9, now); if ((A.reduceFx || A.contrast) && dangerK > 0.3 && dangerE) markMouth(dangerE); }
+    if (dangerK > 0.03) { if (!A.reduceFx) drawDanger(ctx, AR, AR, dangerK * 0.9, now); if ((A.reduceFx || A.contrast) && dangerK > 0.3 && dangerE) { ctx.save(); ctx.scale(VK, VK); ctx.translate(TR, TR); markMouth(dangerE); ctx.restore(); } }
     drawWindGauge(now);
     for (let i = texts.length - 1; i >= 0 && !rf; i--) {  // bandeaux « BUT ! », « POTEAU ! »
       const o = texts[i], t = (now - o.born) / 1500; if (t >= 1) { texts.splice(i, 1); continue; }
@@ -1020,13 +1024,14 @@ export default (function () {
       const gapx = 12 * k, bh = 9 * k, fs = 9.5 * k, rowH = 24 * k;
       // cage du bas plus haut que le bord (terrain moins haut que large, ex. 10 côtés) : jauges de part et d'autre du filet
       const cb = basOccupe ? null : G.find(e => e.owner !== -1 && e.ny < -0.9 && e.my > AR * 0.75);
-      const gx0 = cb ? cb.mx - halfW(cb) - 14 * k : 0, gx1 = cb ? cb.mx + halfW(cb) + 14 * k : 0;
+      const gx0 = cb ? versCadre(cb.mx - halfW(cb)) - 14 * k : 0, gx1 = cb ? versCadre(cb.mx + halfW(cb)) + 14 * k : 0;
       let bw = basOccupe ? Math.min(74 * k, 190) : Math.min(96 * k, (AR - 2 * MARGE - 2 * gapx) / 3);
       if (cb) bw = Math.min(bw, (gx0 - MARGE - gapx) / 2, AR - MARGE - gx1);
       const x0 = basOccupe ? 10 : cb ? gx0 - 2 * bw - gapx : c - (bw * 3 + gapx * 2) / 2;
       const yb = AR - 18 - (bh - 9);
       let y = yb;
       const pos = i => { if (basOccupe) { y = yb - (2 - i) * rowH; return x0; } y = yb; return cb && i === 2 ? gx1 : x0 + i * (bw + gapx); };
+      { const xa = cb ? x0 : Math.min(x0, pos(0)), lg = basOccupe ? bw * 1.2 : cb ? 2 * bw + gapx : 3 * bw + 2 * gapx, ht = (basOccupe ? 2 * rowH : 0) + bh + fs + 11 * k; ctx.fillStyle = 'rgba(6,12,9,0.62)'; ctx.fillRect(xa - 6 * k, yb + bh + 5 * k - ht, lg + 12 * k, ht); if (cb) ctx.fillRect(gx1 - 6 * k, yb + bh + 5 * k - ht, bw + 12 * k, ht); }   // fond : les jauges passent devant les tribunes
       const gauge = (x, v, col, lab, hint, pret) => {
         ctx.fillStyle = 'rgba(6,12,9,0.78)'; ctx.fillRect(x - 2 * k, y - 2 * k, bw + 4 * k, bh + 4 * k);
         ctx.fillStyle = col; ctx.fillRect(x, y, bw * Math.max(0, Math.min(1, v || 0)), bh);
