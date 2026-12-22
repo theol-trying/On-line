@@ -8,10 +8,11 @@ import { fileURLToPath } from 'url';
 import { dirname, join, extname } from 'path';
 import { initLeaderboard, board, history, flush } from './leaderboard.js';
 import { attach, GAME_META } from './hub.js';
+import { estImage, image } from './apercu.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.mp3': 'audio/mpeg' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.mp3': 'audio/mpeg', '.svg': 'image/svg+xml' };
 // Morceaux de public/music/ : le nom porte l'empreinte du contenu (pistes.js), donc un fichier ne change jamais
 // sous le même nom -> cache navigateur d'un an, sans revalidation (rien n'est re-téléchargé après un déploiement,
 // alors que l'ETag taille+mtime des autres statiques change à chaque déploiement Render).
@@ -95,6 +96,12 @@ async function servir(req, res) {
     const known = GAME_META.some(g => g.id === gid) ? gid : 'pong';
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ game: known, board: Object.values(board(known)), history: history(known) }));
+    return;
+  }
+  if (estImage(path)) {                                    // icônes et image du lien partagé : dessinées par le code (apercu.js)
+    const b = await image(path);
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': String(b.length), 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    res.end(req.method === 'HEAD' ? undefined : b);
     return;
   }
   const url = path === '/' ? '/index.html' : path;

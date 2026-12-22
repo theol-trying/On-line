@@ -5,6 +5,7 @@
 // Structure calquée sur la Patate chaude (HUD, écran de fin, câblage unique des écouteurs, briques partagées).
 // iOS 15 : ni ?. ni ??, ni roundRect / ctx.filter / ctx.ellipse / letterSpacing / OffscreenCanvas.
 import { TICK_HZ, CAR_L, CAR_W, VIEW, CIRCUITS, BUMPERS, circuitParId, cleRecord, mobile, ficheDe, circuitCharge, enregistrerCircuit } from './shared.js';
+import { creerFantome } from './fantome.js';
 import premierCircuit from './circuits/dejeuner.js';   // le seul chargé d'office (lobby, démo) ; les autres : import() à la demande
 enregistrerCircuit(premierCircuit);
 // CIRCUITS À LA DEMANDE (10/11) : une course n'utilise qu'un circuit sur 12 (660 Ko en tout). Le serveur annonce le circuit
@@ -108,6 +109,7 @@ export default (function () {
   let matchBtn = null, matchChip = null;
   const lastRear = new Array(MAX_SEATS).fill(null);    // dernière position des roues arrière (traces de pneus)
   const prevPos = new Array(MAX_SEATS).fill(0), prevPg = new Array(MAX_SEATS).fill(0);
+  const FANT = creerFantome(); let fantBtn = null;        // 👻 la voiture de mon meilleur tour (éteint par défaut)
   let myLapT0 = 0, lastWrongMsg = -1e9, lastEdgeWarn = -1e9, myFallMsg = -1e9, finSeen = false, lastLapMsg = -1;
   const EF = createEcranFin({ aChange: () => { if (destroyed || !cv) return; applyPlaying(snap && snap.gs); resizeCanvas(); } });
   function applyPlaying(gs) {
@@ -296,6 +298,7 @@ export default (function () {
     const now = performance.now();
     (m.fx || []).forEach(f => playFx(f, now));
     suivreCourse(m, now);
+    FANT.suivre(m, mySeat, cleRecord(m.circuit) + (m.inv ? '|inv' : ''), now); majFant();
     suivreJournal(m, now, m.gs === 'over' && prevGs !== 'over');
     if (prevGs !== 'over' && m.gs === 'over') {
       finJournal(m);
@@ -354,6 +357,11 @@ export default (function () {
     if (lapsBtn) { lapsBtn.disabled = !idle || m.formule === 'elim'; lapsBtn.textContent = '🔁 ' + m.laps + ' tour' + (m.laps > 1 ? 's' : ''); }
   }
   // suivi de MA course : tours, dépassements, mauvais sens, record (messages et annonces)
+  function majFant() {
+    if (!fantBtn) return;
+    const t = '👻 Fantôme : ' + (FANT.actif ? 'oui' + (FANT.temps ? ' (' + fmtT(FANT.temps) + ')' : '') : 'non');
+    if (fantBtn.textContent !== t) { fantBtn.textContent = t; fantBtn.classList.toggle('on', FANT.actif); }
+  }
   function suivreCourse(m, now) {
     if (m.gs !== 'play') { for (let i = 0; i < MAX_SEATS; i++) { const p = m.players[i]; prevPos[i] = p ? p.pos : 0; prevPg[i] = p ? p.pg : 0; } return; }
     const k = m.K || 1;
@@ -888,6 +896,11 @@ export default (function () {
       const order = [];
       for (let i = 0; i < ps.length; i++) { const p = ps[i]; if (p.playing && p.alive && pv[i]) order.push(i); }
       order.sort((a, b) => ((pv[b].fa > 0) - (pv[a].fa > 0)) || ((a === mySeat) - (b === mySeat)));
+      const ft = !rf && (snap.gs === 'play' || snap.gs === 'paused') && mySeat >= 0 && ps[mySeat] && ps[mySeat].pg > 0 && !ps[mySeat].fin ? FANT.position(VRT - myLapT0) : null;
+      if (ft) {                                            // mon fantôme : sous les vraies voitures, translucide, cerclé de blanc
+        drawCar(ctx, mySeat, ft.x, ft.y, ft.a, { alpha: 0.42, ghost: true, noShadow: true }, now);
+        ctx.save(); ctx.globalAlpha = 0.7; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.arc(ft.x, ft.y, CAR_L * 0.72, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+      }
       for (const i of order) {
         const p = ps[i], v = pv[i];
         if (lights > 0.15 && !A.reduceFx && !(v.fa > 0)) { const c = Math.cos(v.a), s = Math.sin(v.a); lumiere(ctx, v.x + c * 60, v.y + s * 60, 62, '#fff4c8', 0.35 * lights); }
@@ -1092,6 +1105,11 @@ export default (function () {
         ctx.fillText(me.fin ? 'ARRIVÉ' : 'TOUR ' + me.lap + '/' + snap.laps, -12, 26);
         ctx.font = 'bold ' + f1.toFixed(1) + 'px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,246,224,.85)';
         ctx.fillText('⏱ ' + fmtT(lt) + (me.bl ? '  ·  ★ ' + fmtT(me.bl) : ''), -12, 50);
+        const ec = FANT.ecart(now);                          // avance (vert) ou retard (rouge) sur mon fantôme, à chaque porte
+        if (ec != null) {
+          ctx.fillStyle = 'rgba(10,12,22,0.72)'; ctx.beginPath(); rr(ctx, -104, 67, 104, 26, 9); ctx.fill();
+          ctx.font = 'bold 15px system-ui, sans-serif'; ctx.fillStyle = ec < 0 ? '#7dffa0' : '#ff9a8f'; ctx.fillText('👻 ' + (ec < 0 ? '−' : '+') + Math.abs(ec).toFixed(2).replace('.', ','), -12, 85);
+        }
         ctx.restore();
       }
     }
@@ -1111,7 +1129,7 @@ export default (function () {
   function miniCarte(pv, now) {
     if (!pv || snap.gs === 'over') return;
     ensureMini();
-    const k = Math.min(hudK(cv, HUDW), 1.5), S = 118 * k, x0 = HUDW - S - 10, y0 = snap.formule === 'elim' ? 12 : 12 + 70 * k;
+    const k = Math.min(hudK(cv, HUDW), 1.5), S = 118 * k, x0 = HUDW - S - 10, y0 = snap.formule === 'elim' ? 12 : 12 + 70 * k + (FANT.actif && FANT.temps ? 30 * Math.min(hudK(cv, HUDW), 1.7) : 0);   // place de l'écart avec le fantôme
     ctx.save(); ctx.globalAlpha = 0.92; ctx.drawImage(miniCv, x0, y0, S, S); ctx.globalAlpha = 1;
     const sc = S / miniCv.width, mk = miniCv._k * sc, ox = x0 + miniCv._ox * sc, oy = y0 + miniCv._oy * sc;
     if (snap.formule === 'elim' && snap.cam) { const c0 = snap.cam; ctx.strokeStyle = 'rgba(255,210,58,0.9)'; ctx.lineWidth = 1.5; ctx.strokeRect(ox + (c0[0] - c0[2]) * mk, oy + (c0[1] - c0[2]) * mk, c0[2] * 2 * mk, c0[2] * 2 * mk); }
@@ -1184,6 +1202,7 @@ export default (function () {
     if (aideC) aideC.innerHTML = CIRCUITS.map(d => `<div class="legrow"><span>${d.emoji}</span><b>${esc(d.nom)}</b> — ${esc(d.sous)}</div>`).join('');
     if (sensBtn) sensBtn.onclick = () => send({ t: 'sens' });
     if (bonusBtn) bonusBtn.onclick = () => send({ t: 'bonus' });
+    fantBtn = $('mmFantome'); if (fantBtn) { majFant(); fantBtn.onclick = () => { FANT.basculer(); majFant(); if (FANT.actif) msgPerso('👻', FANT.temps ? 'Fantôme activé : ton tour en ' + fmtT(FANT.temps) : 'Fantôme activé : il apparaîtra après ton premier tour sur chaque circuit'); }; }
     if (pouceBtn) pouceBtn.onclick = () => send({ t: 'pouce' });
     matchBtn = boutonMatch(root.querySelector('.bar'), send);
     startBtn.onclick = () => { unlockAudio(); send({ t: 'start' }); };

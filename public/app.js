@@ -2,6 +2,7 @@
 // gestion des panneaux modaux, et délégation du rendu/inputs au module du jeu actif (games/<id>/client.js).
 import { initJoystick, joystickPour } from './joystick.js';   // manette tactile des 5 jeux (téléphone)
 import { creerVitrine } from './vitrine.js';                  // accueil : les 6 jeux en cartes animées
+import { ficheHtml } from './fiche.js';                         // fiche joueur : statistiques, badges, records de tour
 import { quitterFin } from './ecran-fin.js';
 import { silence } from './piste.js';                         // musique en fichiers : coupure si le jeu suivant ne se charge pas                  // ✕ pendant la fin plein écran = « ⌂ Accueil » (même module que les jeux)
 
@@ -206,7 +207,7 @@ function renderGlobal() {
   const list = Object.values(agg).sort((x, y) => y.wins - x.wins || y.kills - x.kills || y.games - x.games);
   if (!list.length) { globalBody.innerHTML = '<div class="lbnote">Aucune partie enregistrée pour l\'instant.</div>'; return; }
   const medal = ['🥇', '🥈', '🥉'];
-  globalBody.innerHTML = list.map((e, i) => `<div class="lbrow"><span class="lbn">${medal[i] || ('#' + (i + 1))} ${avatarHtml(e.name)}${esc(e.name)}</span><span title="parties">🎮${e.games}</span><span title="victoires">🏆${e.wins}</span><span title="éliminations">⚡${e.kills}</span><span title="jeux différents joués">🎲${e.jeux}</span></div>`).join('');
+  globalBody.innerHTML = list.map((e, i) => `<div class="lbrow"><span class="lbn" data-n="${esc(e.name)}">${medal[i] || ('#' + (i + 1))} ${avatarHtml(e.name)}${esc(e.name)}</span><span title="parties">🎮${e.games}</span><span title="victoires">🏆${e.wins}</span><span title="éliminations">⚡${e.kills}</span><span title="jeux différents joués">🎲${e.jeux}</span></div>`).join('');
 }
 const esc = s => ('' + s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
@@ -357,7 +358,7 @@ function renderReady() {
   if (!idle || !me || (!isSpec && players.length < 2)) { readyBar.classList.add('hidden'); return; }   // seul : pas de barre « Prêt » (le hub ne gate pas non plus) ; toujours visible pour un spectateur (bouton siège)
   readyBar.classList.remove('hidden');
   const nready = players.filter(p => p.ready).length;   // un absent ne bloque pas le départ (hub)
-  readyList.innerHTML = players.map(p => `<span class="rdy ${p.ready ? 'on' : ''}">${p.ready ? '✅' : '⚪'} ${avatarHtml(p.name)}${esc(p.name || 'Joueur')}${p.abs ? ' 💤' : ''}${p.id === roomHost ? ' 👑' : ''}</span>`).join('');
+  readyList.innerHTML = players.map(p => `<span class="rdy ${p.ready ? 'on' : ''}" data-n="${esc(p.name || '')}">${p.ready ? '✅' : '⚪'} ${avatarHtml(p.name)}${esc(p.name || 'Joueur')}${p.abs ? ' 💤' : ''}${p.id === roomHost ? ' 👑' : ''}</span>`).join('');
   if (readyCount) readyCount.textContent = `Prêts : ${nready}/${players.length}`;
   const meReady = !!me.ready;
   readyBtn.style.display = me.role === 'player' ? '' : 'none';
@@ -412,7 +413,7 @@ function showPodium(scores) {
   const med = ['🥇', '🥈', '🥉'];
   body.innerHTML = (scores && scores.length)
     ? `<div class="champ">👑 ${esc(scores[0].name)} remporte le tournoi !</div>` +
-      scores.map((e, i) => `<div class="lbrow"><span class="lbn">${med[i] || '#' + (i + 1)} ${esc(e.name)}</span><span>${e.pts} pts</span></div>`).join('')
+      scores.map((e, i) => `<div class="lbrow"><span class="lbn" data-n="${esc(e.name)}">${med[i] || '#' + (i + 1)} ${esc(e.name)}</span><span>${e.pts} pts</span></div>`).join('')
     : '<div class="lbnote">Aucun point marqué.</div>';
   closePanels(); panel.classList.remove('hidden'); scrim.classList.remove('hidden');
   fireConfetti();
@@ -569,7 +570,7 @@ function renderDaily() {
   if (!dailyBody) return;
   if (!dailyBoard.length) { dailyBody.innerHTML = '<div class="lbnote">Aucune manche jouée aujourd\'hui — à toi de commencer !</div>'; return; }
   const medal = ['🥇', '🥈', '🥉'];
-  dailyBody.innerHTML = dailyBoard.map((e, i) => `<div class="dayrow"><span class="dn">${medal[i] || ('#' + (i + 1))} ${avatarHtml(e.name)}${esc(e.name)}</span><span title="manches">🎮${e.games | 0}</span><span title="victoires">🏆${e.wins | 0}</span><span title="éliminations">⚡${e.kills | 0}</span><span class="dp" title="points du jour">${e.pts | 0} pts</span></div>`).join('');
+  dailyBody.innerHTML = dailyBoard.map((e, i) => `<div class="dayrow"><span class="dn" data-n="${esc(e.name)}">${medal[i] || ('#' + (i + 1))} ${avatarHtml(e.name)}${esc(e.name)}</span><span title="manches">🎮${e.games | 0}</span><span title="victoires">🏆${e.wins | 0}</span><span title="éliminations">⚡${e.kills | 0}</span><span class="dp" title="points du jour">${e.pts | 0} pts</span></div>`).join('');
 }
 if (dailyBtn) dailyBtn.onclick = () => { togglePanel(dailyPanel); send({ t: 'dayreq' }); renderDaily(); };
 if (dailyToggle) dailyToggle.onclick = () => send({ t: 'daytoggle' });
@@ -582,6 +583,27 @@ let myAvatar = lireLS('pong-lan-avatar', '') || '';
 const avBtn = document.getElementById('avBtn'), avPanel = document.getElementById('avPanel');
 const avPrev = document.getElementById('avPrev'), avGrid = document.getElementById('avGrid');
 const avFile = document.getElementById('avFile'), avClear = document.getElementById('avClear');
+
+/* ---------- fiche joueur (22/12) : bouton 👤, ou clic sur un nom (classements, défi du jour, liste « Prêt ») ---------- */
+const fichePanel = document.getElementById('fichePanel'), ficheBody = document.getElementById('ficheBody'), ficheRetour = document.getElementById('ficheRetour');
+let ficheAvant = null, ficheNom = '';
+function ouvrirFiche(nom) {
+  if (!fichePanel || !nom) return;
+  const ouvert = [...document.querySelectorAll('.settings:not(.hidden)')].find(p => p !== fichePanel && p !== chatPanel) || null;
+  if (ouvert || fichePanel.classList.contains('hidden')) ficheAvant = ouvert;                       // d'un classement à la fiche : « ← » y ramène
+  ficheNom = nom; closePanels();
+  ficheBody.innerHTML = ficheHtml(nom, boards, gamesMeta, { esc, avatar: avatarHtml }); ficheBody.scrollTop = 0;
+  ficheRetour.style.display = ficheAvant ? '' : 'none';
+  fichePanel.classList.remove('hidden'); scrim.classList.remove('hidden');
+}
+if (ficheRetour) ficheRetour.onclick = () => { const p = ficheAvant; ficheAvant = null; closePanels(); if (p) { p.classList.remove('hidden'); scrim.classList.remove('hidden'); } };
+const ficheBtn = document.getElementById('ficheBtn');
+if (ficheBtn) ficheBtn.onclick = () => { if (myName) ouvrirFiche(myName); else { note('👤 Choisis d\'abord un pseudo : ta fiche est rangée dessous'); const n = document.getElementById('name'); if (n) n.focus(); } };
+document.addEventListener('click', e => {
+  const el = e.target.closest ? e.target.closest('.lbn, .dn, .rdy[data-n]') : null; if (!el) return;
+  const nom = el.getAttribute('data-n') || el.textContent.trim();                                    // les classements des jeux n'écrivent que le pseudo dans .lbn
+  if (nom && Object.keys(boards).some(g => (boards[g] || []).some(x => x.name === nom))) ouvrirFiche(nom);
+});
 
 function avatarHtml(name, cls) {          // HTML sûr : l'image n'est acceptée qu'en base64 strict
   const a = name && avatars[name];

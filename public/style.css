@@ -462,6 +462,25 @@ body.playing.gmcle:not(.paused) #gmFloat{ right:64px; }
 .pgrille button{ -webkit-flex:1 1 44%; flex:1 1 44%; margin:3px; padding:8px 6px; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .pchoix{ font-size:16px; font-weight:800; } .pchoix s{ margin-left:6px; font-size:12px; font-weight:600; color:#ff9a8f; text-decoration:none; }
 body.playing.dock #pronoBox{ left:auto; right:var(--gap); bottom:var(--gap); width:var(--sidew,260px); margin:0; }
+/* fiche joueur */
+.lbn, .dn, .rdy[data-n]{ cursor:pointer; } .lbn:hover, .dn:hover{ text-decoration:underline; }
+#ficheRetour{ width:auto; margin:0 10px 0 0; padding:3px 11px; font-size:16px; }
+.ftete{ display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center; margin-bottom:4px; } .ftete h2{ margin:0; font-size:22px; color:#fff; } .ftete p{ margin:3px 0 0; font-size:13px; color:var(--txt2); }
+.favatar{ -webkit-flex:none; flex:none; width:58px !important; height:58px !important; margin:0 14px 0 0 !important; border-radius:50%; font-size:40px !important; line-height:58px; text-align:center; object-fit:cover; }
+.favatar.fav0{ background:rgba(255,255,255,.12); font-size:28px !important; font-weight:800; color:#fff; }
+#fichePanel h4 small{ margin-left:6px; font-weight:400; color:var(--txt2); }
+.fbadges, .ftours{ display:-webkit-flex; display:flex; -webkit-flex-wrap:wrap; flex-wrap:wrap; margin:0 -4px; }
+.fbadge{ box-sizing:border-box; width:calc(25% - 8px); margin:4px; padding:9px 6px 7px; text-align:center; border:1px solid rgba(255,255,255,.1); border-radius:12px; background:rgba(255,255,255,.03); opacity:.5; }
+.fbadge.bronze, .fbadge.argent, .fbadge.or{ opacity:1; }
+.fbadge.bronze{ border-color:#b87542; background:rgba(184,117,66,.16); } .fbadge.argent{ border-color:#b9c4d6; background:rgba(185,196,214,.15); } .fbadge.or{ border-color:#ffcf4a; background:rgba(255,207,74,.17); }
+.fbe{ display:block; font-size:25px; line-height:1.15; } .fbadge b{ display:block; font-size:12.5px; color:#fff; } .fbadge small{ display:block; font-size:10.5px; line-height:1.25; color:var(--txt2); } .fbadge .fbn{ font-weight:700; color:var(--txt); }
+.fbar{ display:block; height:4px; margin:5px 4px 3px; border-radius:2px; background:rgba(255,255,255,.12); overflow:hidden; } .fbar i{ display:block; height:100%; background:#8fd3ff; }
+.fbadge.bronze .fbar i{ background:#d8935c; } .fbadge.argent .fbar i{ background:#d5deec; } .fbadge.or .fbar i{ background:#ffcf4a; }
+.fjeu{ display:-webkit-flex; display:flex; -webkit-flex-wrap:wrap; flex-wrap:wrap; -webkit-align-items:baseline; align-items:baseline; padding:6px 2px; font-size:13px; color:var(--txt); border-bottom:1px solid rgba(255,255,255,.07); }
+.fjeu b{ width:34%; } .fjeu span{ width:33%; } .fjeu > small{ width:100%; color:var(--txt2); font-size:12px; }
+.ftour{ box-sizing:border-box; width:calc(50% - 8px); margin:3px 4px; padding:7px 10px; font-size:12.5px; border-radius:10px; background:rgba(255,255,255,.05); } .ftour.vide{ opacity:.45; }
+.ftour span{ display:block; color:var(--txt); } .ftour b{ margin-right:7px; font-size:15px; color:#ffe08a; } .ftour small{ color:var(--txt2); }
+@media (max-width:520px){ .fbadge{ width:calc(33.33% - 8px); } }
 /* tournoi sur mesure */
 .tcligne{ display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center; -webkit-justify-content:space-between; justify-content:space-between; }
 .tcligne .ghostbtn{ width:auto; margin:0; padding:6px 12px; font-size:13px; } .tcpas b{ display:inline-block; min-width:44px; text-align:center; font-size:20px; }

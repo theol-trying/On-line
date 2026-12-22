@@ -669,6 +669,15 @@ en QWERTY, et W A S D reste valable. Textes d'aide mis à jour (« Z Q S D (W A 
 - **Pronostics des éliminés (22/12)** — `games/pronos.js` (pur) + `#pronoBox`. Éliminé ou spectateur, un pari par manche tant qu'il
   reste 2 équipes ; points = équipes en lice − 1. Message `{t:'prono', seat}`, diffusion `{t:'pronos', l}` puis `res`. Cumul dans le
   pseudo-classement `pronos` (`paris`, `bons`, `pts`), hors classement global. Un revenant de Bomberman ne parie pas (il peut gagner).
+- **Fiche joueur (22/12)** — `public/fiche.js` : bouton 👤 ou clic sur un nom (`.lbn`, `.dn`, `.rdy`). Tout est calculé dans la page à
+  partir de `boards` : manches et victoires par jeu, 12 badges à 3 paliers (`BADGES`, seuils calés sur les vraies statistiques du
+  22/12), records de tour par circuit avec le rang, pronostics. « ← » ramène au classement d'où l'on vient. Rien de plus en base.
+- **Fantôme de Micro Machines (22/12)** — `public/games/micro/fantome.js` : bouton 👻 du salon, **éteint par défaut**, réglage personnel.
+  Le meilleur tour est relevé dans le navigateur (10 points/s, 6 à 8 Ko), un par circuit@version et par sens, dans `localStorage`
+  (`pong-lan-fantome:<clé>`) ; relevé même bouton éteint. Voiture translucide + avance/retard à chaque porte. Rien côté serveur.
+- **Lien partagé (22/12)** — `apercu.js` dessine `/apercu.png` (1200×630), `/icone-180.png` et `/favicon.ico` à la première demande (formes en
+  distance signée, alphabet au trait, PNG par `zlib`), par tranches de 6 ms pour ne pas geler une partie ; gardés en mémoire.
+  `public/icone.svg` = la même manette. Balises `og:` dans `index.html` (adresses complètes, `?v=` à augmenter si le dessin change).
 - **Lot difficulté des bots + pack son** :
   · **Difficulté 🎯** (Tron/Snake/Bomb/Tanks, bouton cyclique Facile/Normale/Difficile, état `botDiff` 0/1/2, message `botdiff`, snapshot) : Tanks `TKDIFF` (skip de réaction, fenêtre/probabilité de tir) ; Tron `TRDIFF` (profondeur `rayFree`, taux d'inattention) ; Snake `SNDIFF` (inattention, anticipation 2 cases coupée en Facile) ; Bomb `BMDIFF` (hésitation sauf en danger, cooldown de pose). Pong garde son option ⚙ existante (4 niveaux + styles).
   · **Volume musique séparé** : `a11y.mvol` (slider « Volume musique » dans ⚙️, défaut 0.7) multiplie le master du moteur (sched + stingers).

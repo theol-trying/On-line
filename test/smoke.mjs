@@ -342,6 +342,13 @@ function requeteHttp(methode, chemin, entetes) {
 }
 async function httpStatique() {
   console.log('\n▶ HTTP statique : ETag/304, en-têtes de sécurité, méthodes refusées');
+  // lien partagé : titre, balises et images dessinées par apercu.js
+  for (const [chemin, w, h] of [['/apercu.png', 1200, 630], ['/icone-180.png', 180, 180], ['/favicon.ico', 48, 48]]) {
+    const r = await fetch('http://127.0.0.1:' + PORT + chemin), b = Buffer.from(await r.arrayBuffer());
+    ok(chemin + ' : vrai PNG ' + w + '×' + h, r.status === 200 && r.headers.get('content-type') === 'image/png' && b.readUInt32BE(0) === 0x89504e47 && b.readUInt32BE(16) === w && b.readUInt32BE(20) === h && b.length < 300000, b.length + ' octets');
+  }
+  const page = await (await fetch('http://127.0.0.1:' + PORT + '/')).text();
+  ok('titre et carte du lien partagé', /<title>On-line/.test(page) && /og:image" content="https:\/\/on-line\.onrender\.com\/apercu\.png/.test(page) && !/Plateforme LAN/.test(page));
   const r1 = await requeteHttp('GET', '/index.html');
   ok('index.html sert un ETag', typeof r1.headers.etag === 'string' && r1.headers.etag.length > 0, JSON.stringify(r1.headers.etag));
   ok('en-tête X-Content-Type-Options: nosniff sur les statiques', r1.headers['x-content-type-options'] === 'nosniff', String(r1.headers['x-content-type-options']));

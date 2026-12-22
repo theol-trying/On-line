@@ -4,7 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#07070f">
-<title>Plateforme LAN</title>
+<title>On-line · 9 jeux à plusieurs dans le navigateur</title>
+<meta name="description" content="Pong, Tron, Tanks, Bomberman, Snake, Sumo, Foot, Patate chaude et Micro Machines : de 2 à 10 joueurs, chacun sur son téléphone ou son ordinateur. Rien à installer, pas de compte.">
+<link rel="icon" href="/icone.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="/icone-180.png">
+<meta name="apple-mobile-web-app-title" content="On-line">
+<!-- carte du lien partagé (WhatsApp, Discord, Slack…). Adresses complètes obligatoires ; image dessinée par apercu.js : changer v= si elle change -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="On-line">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:url" content="https://on-line.onrender.com/">
+<meta property="og:title" content="On-line · 9 jeux à plusieurs dans le navigateur">
+<meta property="og:description" content="De 2 à 10 joueurs, chacun sur son écran. Rien à installer, pas de compte : ouvre le lien et joue.">
+<meta property="og:image" content="https://on-line.onrender.com/apercu.png?v=1">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="On-line : 9 jeux à plusieurs, de 2 à 10 joueurs">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Black+Ops+One&family=Dela+Gothic+One&family=Fredoka:wght@500;600;700&family=Lilita+One&family=Racing+Sans+One&family=Orbitron:wght@600;800&family=Russo+One&display=swap" rel="stylesheet">
@@ -13,8 +31,8 @@
 <body class="game-pong">
   <!-- ===== chrome du shell (commun à tous les jeux) ===== -->
   <header>
-    <div class="logo">JEUX <span>LAN</span></div>
-    <div class="sub" id="sub">plateforme multijeux · réseau local</div>
+    <div class="logo">ON-<span>LINE</span></div>
+    <div class="sub" id="sub">9 jeux à plusieurs · rien à installer</div>
   </header>
 
   <div id="msg"><span id="status-dot"></span><span id="msg-txt">Connexion…</span><span id="pingTxt"></span></div>
@@ -40,6 +58,7 @@
     <button id="globalBtn" class="ghosttab" aria-label="classement global">🏅 Global</button>
     <button id="dailyBtn" class="ghosttab" aria-label="défi du jour">🎲 Défi</button>
     <button id="tourBtn" class="ghosttab" aria-label="tournoi">🏆 Tournoi</button>
+    <button id="ficheBtn" class="ghosttab" aria-label="ma fiche joueur">👤 Ma fiche</button>
     <button id="setBtn" class="ghosttab" aria-label="réglages d'affichage">⚙️ Affichage</button>
     <button id="gmBtn" class="ghosttab" aria-label="game master" style="display:none">👑 Game master</button>
   </div>
@@ -602,6 +621,7 @@
       <button class="gm" id="mmMode" disabled>⚔ FFA</button>
       <button class="gm" id="mmBonus">🎁 Bonus : oui</button>
       <button class="gm" id="mmPouce">🤝 Coup de pouce : oui</button>
+      <button id="mmFantome">👻 Fantôme : non</button>
       <button id="mmHelp">❔ Règles</button>
       <button id="mmLbBtn">🏆 Classement</button>
     </div>
@@ -636,6 +656,7 @@
         <div class="legrow"><span>🌬</span><b>Aspiration</b> — rester quelques secondes dans le sillage d'une voiture (juste derrière elle) remplit une jauge (traits de vent) puis donne un gros coup de boost pour la doubler. À cette vitesse, un coup de volant trop brusque fait décrocher la voiture : à prendre en ligne droite</div>
         <div class="legrow"><span>💥</span><b>Bousculer</b> — les chocs poussent, font tourner et déraper : une voiture percutée perd son adhérence un instant. Une voiture qui tombe dans les 3 s après ton choc t'est créditée</div>
         <div class="legrow"><span>⛔</span><b>Raccourcis</b> — sauter une porte de contrôle en coupant à travers la table renvoie à la dernière porte. Couper un virage trop large hors de la piste : vitesse bridée un instant (⚠). Une voiture projetée par un adversaire est seulement replacée, sans pénalité</div>
+        <div class="legrow"><span>👻</span><b>Fantôme</b> — bouton « Fantôme » du salon (éteint par défaut, réglage personnel) : la voiture translucide de ton meilleur tour sur ce circuit, et ton avance ou ton retard à chaque porte. Elle reste sur cet appareil, les autres ne la voient pas</div>
         <h4>Objets 🎁 (option du game master)</h4>
         <div class="legrow"><span>🎁</span><b>Boîtes</b> — on en ramasse une en roulant dessus ; l'objet s'utilise avec <b>Espace</b> (ou le bouton 🎁 sur téléphone). Les derniers reçoivent les meilleurs objets</div>
         <div class="legrow"><span>⚡</span><b>Turbo</b> (🚀 triple turbo : trois fois) — accélération et vitesse de pointe pendant un instant</div>
@@ -766,6 +787,11 @@
   </div>
 
   <!-- ===== podium de fin de tournoi ===== -->
+  <!-- ===== fiche joueur : fiche.js ===== -->
+  <div id="fichePanel" class="settings hidden" style="width:min(94vw,560px);">
+    <div class="shead"><h3><button id="ficheRetour" class="ghostbtn" aria-label="retour">←</button>👤 Fiche joueur</h3><button class="sclose" aria-label="fermer">✕</button></div>
+    <div class="sbody" id="ficheBody"></div>
+  </div>
   <!-- ===== tournoi sur mesure (hôte) : app.js · renderTourCfg ===== -->
   <div id="tourCfg" class="settings hidden" style="width:min(94vw,440px);">
     <div class="shead"><h3>🏆 Tournoi sur mesure</h3><button class="sclose" aria-label="fermer">✕</button></div>
