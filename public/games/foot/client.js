@@ -489,12 +489,13 @@ export default (function () {
     G.forEach((e, i) => { const k = (e.apo - inset) / e.apo, x = GC.x + (e.ax - GC.x) * k, y = GC.y + (e.ay - GC.y) * k; if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); });
     g.closePath();
   }
+  const tonte = () => Math.max(0, ((snap && snap.round) | 0) - 1) % 4;   // dessin de tonte de la manche (déduit de son numéro : le même pour tous)
   function ensureDecor() {
     if (!G) return;
     const zn = (snap && snap.zn) || [];
     if (zn !== znRef) { znRef = zn; znKey = JSON.stringify(zn); }   // clé = CONTENU des zones (recalculé seulement quand la référence change) : un snapshot complet identique ne redessine plus le décor
     const camps = G.map(e => { const p = e.owner >= 0 && snap ? snap.players[e.owner] : null; return p && p.playing ? colSeat(e.owner) : null; });   // les supporters portent la couleur de leur cage
-    const key = cv.width + '|' + TR + '|' + camps.join() + '|' + formeKey + '|' + terId + '|' + znKey + '|' + (A.contrast ? 1 : 0) + '|' + (A.reduceFx ? 1 : 0);
+    const key = cv.width + '|' + TR + '|' + camps.join() + '|' + formeKey + '|' + terId + '|' + tonte() + '|' + znKey + '|' + (A.contrast ? 1 : 0) + '|' + (A.reduceFx ? 1 : 0);
     if (decorCv && key === decorKey) return;
     decorKey = key;
     if (!decorCv) decorCv = document.createElement('canvas');
@@ -529,8 +530,10 @@ export default (function () {
       for (let x = 0; x < W; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, W); g.stroke(); }
       for (let y = 0; y < W; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
     } else {
-      const bw = R / 5;                                     // bandes de tonte / de lissage
-      for (let y = GC.y - R * 1.3, k = 0; y < GC.y + R * 1.3; y += bw, k++) { g.fillStyle = k % 2 ? L.b : L.a; g.fillRect(0, y, W, bw); }
+      const bw = R / 5, dessin = tonte();                   // tonte / lissage : un dessin par manche (bandes, damier, cercles, chevrons)
+      if (dessin === 2) { for (let k = 8; k > 0; k--) { g.fillStyle = k % 2 ? L.b : L.a; g.beginPath(); g.arc(GC.x, GC.y, R * 0.18 * k, 0, Math.PI * 2); g.fill(); } }
+      else if (dessin === 3) { for (let k = -9, h = bw * 1.05; k < 10; k++) { g.fillStyle = k & 1 ? L.b : L.a; g.beginPath(); const y0 = GC.y + k * h; g.moveTo(0, y0 + GC.x * 0.55); g.lineTo(GC.x, y0); g.lineTo(W, y0 + (W - GC.x) * 0.55); g.lineTo(W, y0 + (W - GC.x) * 0.55 + h + 0.6); g.lineTo(GC.x, y0 + h + 0.6); g.lineTo(0, y0 + GC.x * 0.55 + h + 0.6); g.closePath(); g.fill(); } }
+      else for (let y = GC.y - R * 1.3, k = 0; y < GC.y + R * 1.3; y += bw, k++) { g.fillStyle = k % 2 ? L.b : L.a; g.fillRect(0, y, W, bw); if (dessin === 1) { g.fillStyle = k % 2 ? L.a : L.b; g.globalAlpha = 0.6; for (let x = GC.x - R * 1.4 + (k % 2) * bw; x < GC.x + R * 1.4; x += bw * 2) g.fillRect(x, y, bw, bw); g.globalAlpha = 1; } }
     }
     for (let k = 0; k < 3200; k++) { const x = rnd() * W, y = rnd() * W; g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.06)' : L.grain; g.fillRect(x, y, 1.2, 2.4); }
     if (terId === 'glace') {                               // rayures de patins
@@ -718,26 +721,47 @@ export default (function () {
     ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.arc(x - r * 0.35, y - r * 0.4, r * 0.28, 0, Math.PI * 2); ctx.fill();
   }
 
-  // corps du footballeur vu de dessus, dans le repère courant (origine = centre, +x = devant) : maillot (couleur + motif du siège), bras, tête
+  // corps du footballeur vu de dessus, dans le repère courant (origine = centre, +x = devant) : jambes qui courent (short, chaussettes, crampons),
+  // maillot (couleur + motif du siège, col et numéro), manches, bras qui balancent, et une coiffure par siège
   function corps(seat, col, r, step, slide) {
-    const rc = hexRgb(col);
-    ctx.fillStyle = '#141414';
-    if (slide) { ctx.beginPath(); oval(ctx, r * 1.25, r * 0.3, r * 0.42, r * 0.22); ctx.fill(); ctx.beginPath(); oval(ctx, r * 0.2, -r * 0.55, r * 0.34, r * 0.2); ctx.fill(); }
-    else { ctx.beginPath(); oval(ctx, step, r * 0.42, r * 0.36, r * 0.2); ctx.fill(); ctx.beginPath(); oval(ctx, -step, -r * 0.42, r * 0.36, r * 0.2); ctx.fill(); }
-    const sh = slide ? 1.15 : 1;
-    const gr = ctx.createLinearGradient(-r, -r, r, r); gr.addColorStop(0, rgbStr(mix(rc, [255, 255, 255], 0.25))); gr.addColorStop(1, rgbStr(mix(rc, [0, 0, 0], 0.25)));
-    ctx.fillStyle = gr; ctx.beginPath(); oval(ctx, 0, 0, r * 0.62 * sh, r * 0.98); ctx.fill();
+    const rc = hexRgb(col), sk = rgbStr(SKIN[seat % SKIN.length]), skD = rgbStr(mix(SKIN[seat % SKIN.length], [60, 30, 20], 0.4)), dk = rgbStr(mix(rc, [0, 0, 0], 0.42)), lt = rgbStr(mix(rc, [255, 255, 255], 0.75)), hair = HAIR[seat % HAIR.length], lw = Math.max(0.8, r * 0.07);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // jambes : une ligne par segment (cuisse, chaussette), crampon au bout
+    const jambe = (x0, y0, x1, y1) => { ctx.strokeStyle = sk; ctx.lineWidth = r * 0.27; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.strokeStyle = lt; ctx.lineWidth = r * 0.28; ctx.beginPath(); ctx.moveTo(x0 + (x1 - x0) * 0.62, y0 + (y1 - y0) * 0.62); ctx.lineTo(x1, y1); ctx.stroke(); ctx.fillStyle = '#17171c'; ctx.beginPath(); oval(ctx, x1 + r * 0.1, y1, r * 0.27, r * 0.15); ctx.fill(); ctx.fillStyle = '#ff5a3c'; ctx.beginPath(); oval(ctx, x1 + r * 0.24, y1, r * 0.08, r * 0.1); ctx.fill(); };
+    if (slide) { jambe(r * 0.2, r * 0.26, r * 1.25, r * 0.3); jambe(r * 0.05, -r * 0.4, r * 0.42, -r * 0.62); }
+    else { jambe(0, r * 0.36, step * 1.25, r * 0.36); jambe(0, -r * 0.36, -step * 1.25, -r * 0.36); }
+    ctx.fillStyle = '#f4f4ef'; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = lw * 0.7; ctx.beginPath(); oval(ctx, slide ? r * 0.18 : 0, 0, r * 0.46, r * 0.66); ctx.fill(); ctx.stroke();   // short blanc
+    // bras : manche au maillot, avant-bras, main
+    const bal = slide ? 0 : step * 0.8;
+    for (const sd of [-1, 1]) { const hx = slide ? -r * 0.42 : -sd * bal + r * 0.06, hy = sd * r * (slide ? 1.22 : 1.06); ctx.strokeStyle = sk; ctx.lineWidth = r * 0.23; ctx.beginPath(); ctx.moveTo(0, sd * r * 0.74); ctx.quadraticCurveTo(hx * 0.3, sd * r * 1.04, hx, hy); ctx.stroke(); ctx.strokeStyle = dk; ctx.lineWidth = r * 0.36; ctx.beginPath(); ctx.moveTo(0, sd * r * 0.62); ctx.lineTo(hx * 0.22, sd * r * 0.86); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = r * 0.28; ctx.stroke(); }
+    // maillot : dégradé, motif du siège, épaules claires, col
+    const rx = r * (slide ? 0.68 : 0.55), ry = r * 0.86;
+    const gr = ctx.createLinearGradient(-r, -r, r, r); gr.addColorStop(0, rgbStr(mix(rc, [255, 255, 255], 0.28))); gr.addColorStop(1, rgbStr(mix(rc, [0, 0, 0], 0.22)));
+    ctx.fillStyle = gr; ctx.beginPath(); oval(ctx, 0, 0, rx, ry); ctx.fill();
     const pat = seatPattern(ctx, seat, { size: Math.max(6, r * 0.6), ink: 'rgba(255,255,255,0.35)', res: Math.round(cv.width / AR * 100) / 100 });
-    if (pat) { ctx.fillStyle = pat; ctx.beginPath(); oval(ctx, 0, 0, r * 0.62 * sh, r * 0.98); ctx.fill(); }
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1.2; ctx.beginPath(); oval(ctx, 0, 0, r * 0.62 * sh, r * 0.98); ctx.stroke();
-    const skin = SKIN[seat % SKIN.length], sk = rgbStr(skin);
-    ctx.fillStyle = sk;
-    ctx.beginPath(); ctx.arc(-step * 0.5, r * 0.98, r * 0.22, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(step * 0.5, -r * 0.98, r * 0.22, 0, Math.PI * 2); ctx.fill();
-    // tête + cheveux + NEZ vers l'avant (on voit de quel côté il regarde)
-    ctx.fillStyle = sk; ctx.beginPath(); ctx.arc(r * 0.1, 0, r * 0.42, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(r * 0.52, 0, r * 0.1, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = HAIR[seat % HAIR.length]; ctx.beginPath(); ctx.arc(-r * 0.02, 0, r * 0.36, Math.PI * 0.5, Math.PI * 1.5); ctx.arc(r * 0.06, 0, r * 0.3, Math.PI * 1.5, Math.PI * 0.5); ctx.fill();
+    if (pat) { ctx.fillStyle = pat; ctx.fill(); }
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = lw; ctx.stroke();
+    ctx.strokeStyle = lt; ctx.lineWidth = r * 0.09; ctx.beginPath(); ctx.moveTo(-r * 0.36, -r * 0.52); ctx.lineTo(-r * 0.36, r * 0.52); ctx.stroke();   // bande du dos
+    // tête : ombre sur les épaules, oreilles, nez vers l'avant (on voit de quel côté il regarde)
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.arc(-r * 0.02, r * 0.08, r * 0.45, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = sk; ctx.strokeStyle = skD; ctx.lineWidth = lw * 0.7;
+    ctx.beginPath(); circ2(r * 0.14, -r * 0.37, r * 0.09); circ2(r * 0.14, r * 0.37, r * 0.09); circ2(r * 0.53, 0, r * 0.1); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(r * 0.12, 0, r * 0.38, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    coiffure(seat % 10, r, hair, col, lt);
+  }
+  function circ2(x, y, q) { ctx.moveTo(x + q, y); ctx.arc(x, y, q, 0, Math.PI * 2); }
+  function coiffure(k, r, hair, col, lt) {
+    const calotte = (q, x) => { ctx.beginPath(); ctx.arc(r * (x || 0.04), 0, r * q, Math.PI * 0.42, Math.PI * 1.58); ctx.quadraticCurveTo(r * 0.3, 0, r * (x || 0.04) + Math.cos(Math.PI * 0.42) * r * q, Math.sin(Math.PI * 0.42) * r * q); ctx.fill(); };
+    ctx.fillStyle = hair;
+    if (k === 2 || k === 9) { ctx.beginPath(); for (let i = 0; i < 11; i++) { const u = 0.7 + i * 0.49; circ2(r * 0.04 + Math.cos(u) * r * 0.27, Math.sin(u) * r * 0.27, r * 0.17); } circ2(r * 0.02, 0, r * 0.28); ctx.fill(); }                       // boucles
+    else if (k === 3) { ctx.strokeStyle = lt; ctx.lineWidth = r * 0.1; ctx.beginPath(); ctx.arc(r * 0.12, 0, r * 0.33, -1.2, 1.2); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); oval(ctx, 0, -r * 0.12, r * 0.12, r * 0.07); ctx.fill(); }   // crâne lisse et bandeau
+    else if (k === 4) { calotte(0.38); ctx.beginPath(); circ2(-r * 0.4, 0, r * 0.17); ctx.fill(); ctx.strokeStyle = lt; ctx.lineWidth = r * 0.06; ctx.beginPath(); ctx.moveTo(-r * 0.27, -r * 0.1); ctx.lineTo(-r * 0.27, r * 0.1); ctx.stroke(); }   // chignon
+    else if (k === 5) { ctx.beginPath(); ctx.moveTo(r * 0.44, 0); ctx.quadraticCurveTo(r * 0.2, -r * 0.16, -r * 0.4, -r * 0.1); ctx.lineTo(-r * 0.4, r * 0.1); ctx.quadraticCurveTo(r * 0.2, r * 0.16, r * 0.44, 0); ctx.fill(); }              // crête
+    else if (k === 6) { calotte(0.38); ctx.beginPath(); ctx.moveTo(-r * 0.3, -r * 0.1); ctx.quadraticCurveTo(-r * 0.72, -r * 0.2, -r * 0.92, r * 0.06); ctx.quadraticCurveTo(-r * 0.62, r * 0.16, -r * 0.3, r * 0.1); ctx.fill(); }         // queue de cheval
+    else if (k === 7) { calotte(0.38); ctx.strokeStyle = col; ctx.lineWidth = r * 0.12; ctx.beginPath(); ctx.arc(r * 0.1, 0, r * 0.34, -1.35, 1.35); ctx.stroke(); }                                                                            // bandeau de couleur
+    else if (k === 8) { ctx.strokeStyle = hair; ctx.lineWidth = r * 0.12; ctx.beginPath(); for (let i = -3; i <= 3; i++) { ctx.moveTo(r * 0.1, i * r * 0.07); ctx.quadraticCurveTo(-r * 0.2, i * r * 0.13, -r * 0.5, i * r * 0.15); } ctx.stroke(); calotte(0.34); }   // tresses
+    else calotte(k === 1 ? 0.4 : 0.37);
+    if (k !== 3) { ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.beginPath(); oval(ctx, -r * 0.06, -r * 0.13, r * 0.13, r * 0.07); ctx.fill(); }
   }
 
   // ───────────────────────── joueurs vus de dessus ─────────────────────────
