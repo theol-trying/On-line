@@ -436,6 +436,27 @@ SCENES.micro = {
     }
   },
 };
+/* ---------- mini-golf : une balle fait le coude, passe sous le moulin et tombe dans le trou ---------- */
+SCENES.golf = {
+  fixe: 2.1,
+  fond(c, w, h, st) {
+    c.fillStyle = '#2d5a24'; c.fillRect(0, 0, w, h); const R = rng(11);
+    for (let i = 0; i < 26; i++) { c.fillStyle = ['#3d7430', '#ff6f91', '#ffd447', '#ffffff'][i % 4]; disque(c, R() * w, R() * h, i % 4 ? h * 0.018 : h * 0.05); }
+    const m = h * 0.17, x0 = w * 0.07, x1 = w * 0.93, y0 = h * 0.16, y1 = h * 0.86; st.m = m; st.g = [x0, y0, x1, y1];
+    for (const e of [[h * 0.055, '#5f3a1a', h * 0.02], [h * 0.05, '#c08a50', 0]]) { c.fillStyle = e[1]; rrect(c, x0 - e[0], y0 - e[0] + e[2], x1 - x0 + 2 * e[0], y1 - y0 + 2 * e[0], h * 0.13); c.fill(); }
+    c.save(); rrect(c, x0, y0, x1 - x0, y1 - y0, h * 0.09); c.clip(); c.fillStyle = '#74c556'; c.fillRect(x0, y0, x1 - x0, y1 - y0); c.fillStyle = '#68b94b'; for (let i = 0; i < 12; i += 2) c.fillRect(x0 + i * (x1 - x0) / 12, y0, (x1 - x0) / 12, y1 - y0);
+    c.fillStyle = '#2fa9cf'; ombre(c, x0 + (x1 - x0) * 0.33, y1 - h * 0.06, w * 0.13, h * 0.13); c.restore();
+    st.t = [x1 - h * 0.2, y0 + h * 0.2]; c.fillStyle = '#fff'; disque(c, st.t[0], st.t[1], h * 0.085); c.fillStyle = '#14100c'; disque(c, st.t[0], st.t[1], h * 0.07);
+    st.p = [[x0 + h * 0.16, y1 - h * 0.18], [w * 0.36, y0 + h * 0.05], [w * 0.62, y1 - h * 0.06], [st.t[0], st.t[1]]];   // départ, bande du haut, bande du bas, trou
+  },
+  image(c, w, h, t, st) {
+    const P = st.p, k = Math.min(1, fr(t / 3.4) * 1.45), e = 1 - Math.pow(1 - k, 2.2), L = []; let tot = 0; for (let i = 0; i < 3; i++) { const l = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); L.push(l); tot += l; }
+    let d = e * tot, i = 0; while (i < 2 && d > L[i]) d -= L[i++]; const u = Math.min(1, d / L[i]), x = P[i][0] + (P[i + 1][0] - P[i][0]) * u, y = P[i][1] + (P[i + 1][1] - P[i][1]) * u, r = h * 0.055 * (k >= 1 ? Math.max(0, 1 - fr(t / 3.4) * 1.45 + 1) : 1);
+    if (r > 0.3) { c.fillStyle = 'rgba(0,30,0,.3)'; disque(c, x + 1, y + 2, r); c.fillStyle = '#fff'; disque(c, x, y, r); c.fillStyle = '#ff5d5d'; disque(c, x, y, r * 0.6); }
+    c.save(); c.translate(w * 0.5, h * 0.5); c.rotate(t * 1.1); for (let q = 0; q < 4; q++) { c.rotate(TAU / 4); c.fillStyle = '#6b4220'; c.fillRect(0, -0.8, h * 0.27, 1.6); c.fillStyle = q % 2 ? '#fff6e2' : '#e8574a'; c.fillRect(h * 0.08, -h * 0.045, h * 0.19, h * 0.09); } c.fillStyle = '#7a4a24'; disque(c, 0, 0, h * 0.05); c.restore();   // moulin
+    const fx = st.t[0], fy = st.t[1], fh = h * 0.34; c.strokeStyle = '#fff'; c.lineWidth = Math.max(1, h * 0.022); c.beginPath(); c.moveTo(fx, fy); c.lineTo(fx, fy - fh); c.stroke(); c.fillStyle = '#e8413a'; c.beginPath(); c.moveTo(fx, fy - fh); c.lineTo(fx - h * 0.2, fy - fh + h * 0.07 + Math.sin(t * 5) * h * 0.012); c.lineTo(fx, fy - fh + h * 0.14); c.closePath(); c.fill();
+  },
+};
 const SCENE_VIDE = { fixe: 0, fond(c, w, h) { c.fillStyle = '#12142a'; c.fillRect(0, 0, w, h); }, image() {} };
 
 /* ============================================================================

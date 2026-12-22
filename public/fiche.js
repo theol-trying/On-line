@@ -20,19 +20,21 @@ const SPECIAL = {
   foot: e => pl(nb(e.goals), 'but', 'buts'),
   patate: e => pl(nb(e.kills), 'explosion offerte', 'explosions offertes') + ' · ' + pl(nb(e.passes), 'passe', 'passes'),
   micro: e => pl(nb(e.podiums), 'podium', 'podiums'),
+  golf: e => pl(nb(e.hio), 'trou en un', 'trous en un') + ' · ' + pl(nb(e.birdies), 'birdie', 'birdies'),
 };
 // Badges à trois paliers (bronze, argent, or). Seuils réglés sur les statistiques réelles du site (22/12) : le bronze vient dans
 // la première soirée, l'or demande des mois ou un vrai talent.
 const BADGES = [
   { e: '🎮', n: 'Habitué', d: 'manches jouées', p: [10, 100, 500], v: s => s.games },
   { e: '🏆', n: 'Vainqueur', d: 'victoires', p: [3, 30, 150], v: s => s.wins },
-  { e: '🌍', n: 'Touche-à-tout', d: 'jeux essayés', p: [3, 6, 9], v: s => s.jeux },
-  { e: '👑', n: 'Polyvalent', d: 'jeux gagnés au moins une fois', p: [2, 5, 9], v: s => s.jeuxGagnes },
+  { e: '🌍', n: 'Touche-à-tout', d: 'jeux essayés', p: [3, 6, 10], v: s => s.jeux },
+  { e: '👑', n: 'Polyvalent', d: 'jeux gagnés au moins une fois', p: [2, 5, 10], v: s => s.jeuxGagnes },
   { e: '⚡', n: 'Terreur', d: 'éliminations', p: [10, 60, 250], v: s => s.kills },
   { e: '🛡', n: 'Increvable', d: 'secondes de survie en une manche', p: [60, 120, 240], v: s => s.survie },
   { e: '⚽', n: 'Buteur', d: 'buts au Foot', p: [5, 40, 200], v: s => nb(s.de('foot').goals) },
   { e: '🐍', n: 'Glouton', d: 'points en une manche de Snake', p: [10, 20, 40], v: s => nb(s.de('snake').bestScore) },
   { e: '🥔', n: 'Mains chaudes', d: 'passes à la Patate', p: [5, 25, 100], v: s => nb(s.de('patate').passes) },
+  { e: '⛳', n: 'Trou en un', d: 'trous en un au Mini-golf', p: [1, 10, 50], v: s => nb(s.de('golf').hio) },
   { e: '🏁', n: 'Pilote', d: 'circuits avec un tour chronométré', p: [3, 7, 12], v: s => s.circuits },
   { e: '⏱', n: 'Recordman', d: 'records de circuit détenus', p: [1, 3, 6], v: s => s.records },
   { e: '🔮', n: 'Devin', d: 'pronostics réussis', p: [1, 10, 40], v: s => nb(s.de('pronos').bons) },

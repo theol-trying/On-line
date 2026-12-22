@@ -262,7 +262,7 @@ function reposerBots() {
   if (!game) return;
   const libres = GAMES[activeId].meta.max - members.filter(m => m.role === 'player').length;
   for (let i = Math.min(bots.n, libres); i > 0; i--) game.onMessage(SYS, { t: 'bots' });
-  const pong = activeId === 'pong', tours = (bots.diff - 1 + (pong ? 4 : 3)) % (pong ? 4 : 3);      // les 9 jeux démarrent en « Normale » (1)
+  const pong = activeId === 'pong', tours = (bots.diff - 1 + (pong ? 4 : 3)) % (pong ? 4 : 3);      // les 10 jeux démarrent en « Normale » (1)
   for (let i = 0; i < tours; i++) game.onMessage(SYS, pong ? { t: 'opt', op: 'botdiff' } : { t: 'botdiff' });
 }
 

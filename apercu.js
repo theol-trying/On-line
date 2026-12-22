@@ -71,7 +71,7 @@ function texte(t, x, y, u, g, e, style) {
   return out;
 }
 
-/* ---------- vignettes des 9 jeux : c = centre, s = demi-côté utile (dessin prévu pour s = 60) ---------- */
+/* ---------- vignettes des 10 jeux : c = centre, s = demi-côté utile (dessin prévu pour s = 60) ---------- */
 const JEUX = [
   { fond: '#2a1250', bord: '#ff4fd8', f: (x, y) => [
     { f: rect(x - 46, y - 8, 10, 46, 5), c: '#00e5ff', halo: 12 }, { f: rect(x + 46, y + 12, 10, 46, 5), c: '#ff4fd8', halo: 12 },
@@ -100,6 +100,9 @@ const JEUX = [
   { fond: '#b98a52', bord: '#ffe9a8', f: (x, y) => [
     { f: cadre(x, y, 84, 52, 26, 13), c: '#3a3d4a' }, { f: cadre(x, y, 84, 52, 26, 1.2), c: '#ffffff', a: 0.6 },
     { f: rect(x - 4, y - 27, 30, 16, 5), c: '#ff4a3a' }, { f: rect(x - 1, y - 27, 9, 11, 2), c: '#cfeaff' }, { f: rect(x + 8, y + 27, 30, 16, 5), c: '#3f8cff' }, { f: rect(x + 5, y + 27, 9, 11, 2), c: '#cfeaff' }] },
+  { fond: '#4c9a3c', bord: '#d8ffb8', f: (x, y) => [
+    { f: disque(x + 14, y + 26, 13), c: '#ffffff', a: 0.9 }, { f: disque(x + 14, y + 26, 10.5), c: '#12100c' }, { f: trait([[x + 14, y + 26], [x + 14, y - 38]], 2.4), c: '#ffffff' },
+    { f: trait([[x + 10, y - 32], [x - 14, y - 25]], 8), c: '#ff4a3a' }, { f: trait([[x - 44, y + 36], [x - 34, y + 30]], 2.4), c: '#ffffff', a: 0.45 }, { f: disque(x - 24, y + 26, 10), c: '#ffffff', halo: 10 }] },
 ];
 
 /* ---------- compositions ---------- */
@@ -111,14 +114,14 @@ function manette(x, y, k) {                                           // l'icôn
 }
 function sceneApercu() {
   const L = [];
-  // les 9 jeux, 3 × 3, à droite
+  // les 10 jeux, 3 + 4 + 3, à droite
   JEUX.forEach((j, i) => {
-    const x = 752 + (i % 3) * 164, y = 151 + Math.floor(i / 3) * 164;
-    L.push({ f: rect(x, y, 146, 146, 26), c: j.fond, halo: 16, ch: j.bord, ah: 0.35 }, ...j.f(x, y), { f: cadre(x, y, 146, 146, 26, 2.2), c: j.bord });
+    const r = i < 3 ? 0 : i < 7 ? 1 : 2, x = r === 1 ? 712 + (i - 3) * 136 : 780 + (i - (r ? 7 : 0)) * 136, y = 178 + r * 137;
+    L.push({ f: rect(x, y, 124, 124, 24), c: j.fond, halo: 14, ch: j.bord, ah: 0.35 }, ...j.f(x, y), { f: cadre(x, y, 124, 124, 24, 2.2), c: j.bord });
   });
   L.push(...manette(150, 160, 1.45));
   L.push(...texte('ON-LINE', 80, 278, 15.2, 1.75, 8, { c: '#00e5ff', c2: '#ff4fd8', x0: 80, x1: 590, halo: 22 }));
-  L.push(...texte('9 JEUX À PLUSIEURS', 78, 432, 5.6, 1.7, 2.9, { c: '#ffffff' }));
+  L.push(...texte('10 JEUX À PLUSIEURS', 78, 432, 5.6, 1.7, 2.9, { c: '#ffffff' }));
   L.push(...texte('2 À 10 JOUEURS · RIEN À INSTALLER', 78, 502, 3.35, 1.75, 1.7, { c: '#b7bbdc' }));
   return { w: 1200, h: 630, L, fond(x, y) {                           // nuit violette, lueurs, grille au sol
     const g = y / 630, l1 = max(0, 1 - hypot((x - 230) / 620, (y - 240) / 380)), l2 = max(0, 1 - hypot((x - 960) / 560, (y - 560) / 420));

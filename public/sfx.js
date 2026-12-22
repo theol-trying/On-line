@@ -1,4 +1,4 @@
-// BOÎTE À SONS PARTAGÉE — bruitages des 9 jeux, WebAudio, zéro fichier, zéro dépendance.
+// BOÎTE À SONS PARTAGÉE — bruitages des 10 jeux, WebAudio, zéro fichier, zéro dépendance.
 // Avant (≤ 27/10) : chaque client empilait des ondes carrées / dents de scie brutes branchées directement sur la sortie
 // (sons durs, aucun espace, tous identiques d'un coup à l'autre, saturation quand ils s'additionnent).
 // Maintenant : un BUS par AudioContext (volume 🔊 a11y.sfx → compresseur doux → passe-bas 14 kHz → sortie, plus un

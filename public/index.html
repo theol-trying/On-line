@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#07070f">
-<title>On-line · 9 jeux à plusieurs dans le navigateur</title>
+<title>On-line · 10 jeux à plusieurs dans le navigateur</title>
 <meta name="description" content="Pong, Tron, Tanks, Bomberman, Snake, Sumo, Foot, Patate chaude et Micro Machines : de 2 à 10 joueurs, chacun sur son téléphone ou son ordinateur. Rien à installer, pas de compte.">
 <link rel="icon" href="/icone.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -15,24 +15,24 @@
 <meta property="og:site_name" content="On-line">
 <meta property="og:locale" content="fr_FR">
 <meta property="og:url" content="https://on-line.onrender.com/">
-<meta property="og:title" content="On-line · 9 jeux à plusieurs dans le navigateur">
+<meta property="og:title" content="On-line · 10 jeux à plusieurs dans le navigateur">
 <meta property="og:description" content="De 2 à 10 joueurs, chacun sur son écran. Rien à installer, pas de compte : ouvre le lien et joue.">
 <meta property="og:image" content="https://on-line.onrender.com/apercu.png?v=1">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="On-line : 9 jeux à plusieurs, de 2 à 10 joueurs">
+<meta property="og:image:alt" content="On-line : 10 jeux à plusieurs, de 2 à 10 joueurs">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Black+Ops+One&family=Dela+Gothic+One&family=Fredoka:wght@500;600;700&family=Lilita+One&family=Racing+Sans+One&family=Orbitron:wght@600;800&family=Russo+One&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Black+Ops+One&family=Chewy&family=Dela+Gothic+One&family=Fredoka:wght@500;600;700&family=Lilita+One&family=Racing+Sans+One&family=Orbitron:wght@600;800&family=Russo+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="game-pong">
   <!-- ===== chrome du shell (commun à tous les jeux) ===== -->
   <header>
     <div class="logo">ON-<span>LINE</span></div>
-    <div class="sub" id="sub">9 jeux à plusieurs · rien à installer</div>
+    <div class="sub" id="sub">10 jeux à plusieurs · rien à installer</div>
   </header>
 
   <div id="msg"><span id="status-dot"></span><span id="msg-txt">Connexion…</span><span id="pingTxt"></span></div>
@@ -596,6 +596,66 @@
         <h4>Options du game master</h4>
         <div class="legrow"><span>🧨</span><b>Mèche</b> — <b>cachée</b> (défaut) ou <b>visible</b> : le temps restant s'affiche sur la patate</div>
         <div class="note">L'explosion est créditée au dernier adversaire qui t'a passé la patate. Une passe lancée dans la dernière seconde avant l'explosion : « IN EXTREMIS ! ».</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== racine du jeu MINI-GOLF ===== -->
+  <div id="golf-root" class="game-root hidden">
+    <div class="stage"><div class="canvas-wrap">
+      <canvas id="mgc" width="600" height="600"></canvas>
+      <div id="mgBanner" class="banner-mid"></div>
+      <div id="mgEnd" class="endscreen hidden"></div>
+    </div></div>
+    <div id="mgHud" class="hud"></div>
+    <div class="bar">
+      <button id="mgStart" class="primary" disabled>▶ Démarrer</button>
+      <button id="mgPause" disabled>⏸ Pause</button>
+      <span class="sep"></span>
+      <button class="gm" id="mgBots">🤖 Bots : 0</button>
+      <button class="gm" id="mgDiff">🎯 IA : Normale</button>
+      <button class="gm" id="mgMode" disabled>⚔ FFA</button>
+      <button class="gm" id="mgParcours">🎲 Au hasard</button>
+      <button class="gm" id="mgTrous">⛳ 3 trous</button>
+      <button class="gm" id="mgRegle">🔢 Règle : coups</button>
+      <button class="gm" id="mgChocs">💥 Chocs : oui</button>
+      <button id="mgHelp">❔ Règles</button>
+      <button id="mgLbBtn">🏆 Classement</button>
+    </div>
+    <div class="help">
+      <b>Clique, tire en arrière, relâche</b> (n'importe où sur le terrain) · au clavier : <b>← →</b> pour viser, <b>Espace</b> maintenu pour doser la force · <b>P / Échap</b> = pause.
+      Tout le monde joue en même temps : pas besoin d'attendre son tour !
+    </div>
+    <div class="gpad">
+      <div class="dirs">
+        <div class="drow"><button id="mgLeft" class="touch" aria-label="viser à gauche">◀</button><button id="mgRight" class="touch" aria-label="viser à droite">▶</button></div>
+      </div>
+      <div class="acts">
+        <button id="mgShoot" class="touch fire" aria-label="frapper (maintenir pour la force)">⛳</button>
+      </div>
+    </div>
+    <button id="mgPauseFloat" class="pauseFloat" aria-label="pause">⏸</button>
+    <div id="mgLbPanel" class="settings hidden" style="width:94vw;max-width:460px;">
+      <div class="shead"><h3>🏆 Classement — Mini-golf</h3><button class="sclose" aria-label="fermer">✕</button></div>
+      <div class="sbody"><div id="mgLbBody"></div></div>
+    </div>
+    <div id="mgHelpPanel" class="settings hidden" style="width:94vw;max-width:420px;">
+      <div class="shead"><h3>Règles — Mini-golf</h3><button class="sclose" aria-label="fermer">✕</button></div>
+      <div class="sbody">
+        <h4>Principe</h4>
+        <div class="legrow"><span>⛳</span><b>Rentre ta balle en un minimum de coups</b> — tout le monde joue <b>en même temps</b> sur le même trou. Dès que ta balle s'arrête, tu peux rejouer</div>
+        <div class="legrow"><span>🎯</span><b>Viser</b> — clique ou pose le doigt, <b>tire en arrière</b> comme un lance-pierre, relâche. Les pointillés montrent le vrai trajet, rebonds compris. Échap ou clic droit annule</div>
+        <div class="legrow"><span>⏱</span><b>60 secondes</b> par trou ; quand la moitié des joueurs ont fini, il ne reste que <b>20 s</b>. 10 coups au plus. Un trou non terminé coûte tes coups <b>+ 2</b> (au moins par + 3)</div>
+        <div class="legrow"><span>💥</span><b>Les balles se cognent</b> : pousse celle des autres… une balle poussée à l'eau est replacée sans pénalité</div>
+        <h4>Le terrain</h4>
+        <div class="legrow"><span>💦</span><b>Eau et trou noir</b> — balle replacée là où tu as frappé, <b>+ 1 coup</b></div>
+        <div class="legrow"><span>🏖️</span><b>Sable</b> : freine fort · <b>Glace</b> : glisse longtemps · <b>Pente</b> : la balle dévie dans le sens des flèches</div>
+        <div class="legrow"><span>🍄</span><b>Champignons, tonneaux</b> : renvoient la balle · <b>Tapis à chevrons</b> : turbo · <b>Tuyaux</b> : même couleur = même tunnel</div>
+        <div class="legrow"><span>🪐</span><b>Astres</b> (La Station) : attirent ou repoussent la balle dans leur cercle</div>
+        <h4>Options du game master</h4>
+        <div class="legrow"><span>🗺️</span><b>Parcours</b> — Jardin, Crique, Banquise, Station, au hasard, ou grand mélange des 20 trous · <b>3, 6 ou 9 trous</b></div>
+        <div class="legrow"><span>🏁</span><b>Règle</b> — <b>coups</b> : le plus petit total gagne (à égalité, le plus rapide). <b>course</b> : le premier dans le trou marque le plus de points</div>
+        <div class="note">Seul, tu peux t'entraîner : rien n'est inscrit au classement.</div>
       </div>
     </div>
   </div>

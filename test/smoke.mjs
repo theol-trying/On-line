@@ -134,6 +134,7 @@ async function jouer(id, participants, attentes = {}) {
       if (Math.random() < 0.05) c.jeu({ t: 'klaxon' });
       if (Math.random() < 0.05) c.jeu(Math.random() < 0.5 ? { t: 'objet' } : { t: 'objet', inv: 1 });   // objets, dans les deux sens
     }
+    else if (id === 'golf') { if (Math.random() < 0.4) c.jeu({ t: 'tir', a: Math.random() * 6.28, p: Math.random() }); }   // un coup de putter quand la balle est arrêtée
     else if (id === 'patate') {                        // course tenue + sprint (comme le Foot) ; la patate passe au contact
       c.jeu({ t: 'input', up: Math.random() < 0.3, down: Math.random() < 0.3, left: Math.random() < 0.3, right: Math.random() < 0.3 });
       if (Math.random() < 0.15) c.jeu({ t: 'sprint', on: Math.random() < 0.6 });
@@ -536,6 +537,7 @@ cadences.sumo = await jouer('sumo', 10, { arene: { lire: s => 'arène ' + s.ar, 
 const circuitVu = s => CIRCUITS.some(d => d.id === s.circuit) && circuitParId(s.circuit, s.inv).gates.length === s.K ? 'circuit connu' : 'circuit ' + s.circuit + ' (' + s.K + ' portes)';
 cadences.micro = await jouer('micro', 10, { arene: { lire: s => circuitVu(s) + ' · choix ' + s.choix + ' · ' + s.laps + ' tours · ' + s.formule, valeur: 'circuit connu · choix hasard · 3 tours · course' } });
 cadences.patate = await jouer('patate', 10, { arene: { lire: s => 'arène ' + s.ar + ' · ' + (s.pil || []).length + ' piliers · R ' + Math.round(s.R0), valeur: 'arène 1123 · 5 piliers · R 532' } });   // k = 1.56 → 720 × 1.56 ; rayon utile = 1123/2 − 30
+cadences.golf = await jouer('golf', 10, { arene: { lire: s => 'terrain ' + s.ar + ' · ' + s.trous.length + ' trous · trou ' + (s.ti + 1), valeur: 'terrain 840 · 3 trous · trou 1' } });
 await arriveeEnCours();
 await protections();
 await robustesse();

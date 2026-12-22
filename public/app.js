@@ -297,7 +297,7 @@ function renderAbsent() {
   if (voir) absentBox.textContent = etatAbsent === 2 ? '🤖 Un bot joue à ta place : appuie sur une touche pour reprendre' : '💤 Toujours là ? Un bot prend ta place dans ' + Math.max(1, s) + ' s';
 }
 setInterval(renderAbsent, 500);
-// Carte du joueur dans la liste : l'ordre des cartes suit les sièges dans les 9 jeux. Attribut plutôt que classe : les jeux réécrivent leurs classes.
+// Carte du joueur dans la liste : l'ordre des cartes suit les sièges dans les 10 jeux. Attribut plutôt que classe : les jeux réécrivent leurs classes.
 function marquerAbsents() {
   const racine = document.querySelector('.game-root:not(.hidden)'); if (!racine) return;
   const cartes = racine.querySelectorAll('.pc');
@@ -666,11 +666,11 @@ function renderMenu() {
 }
 
 /* ---------- identité visuelle de la page selon le jeu actif ---------- */
-const GAME_SUB = { pong: 'Arcade néon · duel de raquettes', tron: 'Cyber-grid · light cycles', tank: 'Combat blindé · quatre terrains', snake: 'Jardin · serpents gourmands', bomb: 'Labyrinthe explosif · trois décors', sumo: 'Dohyō · pousse-les hors du cercle', foot: 'Stade de nuit · une cage chacun', patate: 'Pique-nique · refile la patate avant le boum', micro: 'Tables et circuits-jouets · course de petites voitures' };
-const GAME_TITLE = { pong: 'PONG', tron: 'TRON', tank: 'TANKS', snake: 'SNAKE', bomb: 'BOMBERMAN', sumo: 'SUMO', foot: 'FOOT', patate: 'PATATE CHAUDE', micro: 'MICRO MACHINES' };
+const GAME_SUB = { pong: 'Arcade néon · duel de raquettes', tron: 'Cyber-grid · light cycles', tank: 'Combat blindé · quatre terrains', snake: 'Jardin · serpents gourmands', bomb: 'Labyrinthe explosif · trois décors', sumo: 'Dohyō · pousse-les hors du cercle', foot: 'Stade de nuit · une cage chacun', patate: 'Pique-nique · refile la patate avant le boum', micro: 'Tables et circuits-jouets · course de petites voitures', golf: 'Vingt trous · quatre mondes · tous en même temps' };
+const GAME_TITLE = { pong: 'PONG', tron: 'TRON', tank: 'TANKS', snake: 'SNAKE', bomb: 'BOMBERMAN', sumo: 'SUMO', foot: 'FOOT', patate: 'PATATE CHAUDE', micro: 'MICRO MACHINES', golf: 'MINI-GOLF' };
 function setGameSkin(id) {
   const b = document.body;
-  ['pong', 'tron', 'tank', 'bomb', 'snake', 'sumo', 'foot', 'patate', 'micro'].forEach(g => b.classList.toggle('game-' + g, g === id));
+  ['pong', 'tron', 'tank', 'bomb', 'snake', 'sumo', 'foot', 'patate', 'micro', 'golf'].forEach(g => b.classList.toggle('game-' + g, g === id));
   const sub = document.getElementById('sub'); if (sub && GAME_SUB[id]) sub.textContent = GAME_SUB[id];
   const lg = document.querySelector('.logo'); if (lg && GAME_TITLE[id]) lg.textContent = GAME_TITLE[id];   // l'en-tête porte le titre du jeu actif
 }
@@ -744,6 +744,7 @@ const CELEB = {
   foot:  { n: 160, mode: 'burst', shape: 'rect',   glow: 0, cols: ['#ffffff', '#ffc24a', '#2fbf5a', '#e8413a'] },              // serpentins et papiers de tribune
   patate: { n: 130, mode: 'burst', shape: 'dot',  glow: 0, cols: ['#e8b04a', '#d8483a', '#ffffff', '#f6dc9a'] },              // éclats de purée et confettis de pique-nique
   micro: { n: 150, mode: 'fall',  shape: 'rect',  glow: 0, cols: ['#111111', '#ffffff', '#ffd23a', '#e8322a', '#2f7ff0'] },   // drapeau à damier et couleurs de jouets
+  golf:  { n: 140, mode: 'fall',  shape: 'dot',   glow: 0, cols: ['#ffffff', '#8be04e', '#ffcf3f', '#ff5d5d', '#5ad1ff'] },   // petites balles de toutes les couleurs
 };
 function fireConfetti(gid) {
   if (!confettiCv || a11y.reduceFx) return;                       // respecte « réduire les effets »

@@ -373,6 +373,9 @@ body.playing.dock.game-micro .stage{ --amb:#0d1020;            /* damier de drap
   background-image:radial-gradient(60% 45% at 50% 50%, rgba(255,210,58,.07), transparent 70%), linear-gradient(45deg, rgba(255,255,255,.028) 25%, transparent 25%, transparent 75%, rgba(255,255,255,.028) 75%), linear-gradient(45deg, rgba(255,255,255,.028) 25%, transparent 25%, transparent 75%, rgba(255,255,255,.028) 75%);
   background-size:auto, 64px 64px, 64px 64px; background-position:0 0, 0 0, 32px 32px; }
 body.flat.playing.dock.game-micro .stage{ background-image:none; }
+body.playing.dock.game-golf .stage{ --amb:#12301a; background-image:radial-gradient(60% 45% at 50% 50%, rgba(170,240,140,.10), transparent 70%), repeating-linear-gradient(118deg, rgba(255,255,255,.022) 0 44px, transparent 44px 88px); }   /* bandes de tonte à peine visibles ; la couleur suit le monde du trou */
+body.playing.dock.game-golf[data-mgth=pirate] .stage{ --amb:#4a3818; } body.playing.dock.game-golf[data-mgth=banquise] .stage{ --amb:#1d3a56; } body.playing.dock.game-golf[data-mgth=espace] .stage{ --amb:#0a0c26; }
+body.flat.playing.dock.game-golf .stage{ background-image:none; }
 body.flat.playing.dock .stage{ -webkit-animation:none; animation:none; }
 body.flat.playing.dock.game-pong .stage{ background-image:none; }   /* Pong ne dessine pas non plus d'étoiles en effets réduits */
 @media (prefers-reduced-motion:reduce){ body.playing.dock .stage{ -webkit-animation:none; animation:none; } }
@@ -811,6 +814,41 @@ body.playing.dock.game-patate[data-ptlieu=plage] .stage{ --amb:#4a3818; backgrou
 body.playing.dock.game-patate[data-ptlieu=camping] .stage{ --amb:#0a1220; background-image:radial-gradient(60% 45% at 50% 60%, rgba(255,150,70,.1), transparent 70%); }
 body.game-patate:not(.flat) canvas{ box-shadow:0 16px 50px rgba(0,0,0,.6),0 0 0 3px #7d2a1c inset,0 0 46px -6px rgba(255,236,170,.2); }
 
+/* ---------- ⛳ MINI-GOLF — parcours fleuri ; le fond de page suit le monde du trou (data-mgth posé par le client) ---------- */
+body.game-golf{ --bg0:#0c1f10; --bg1:#143419; --panel:rgba(18,44,24,.88); --panel2:rgba(36,74,42,.6);
+  --border:rgba(236,255,226,.16); --border2:rgba(236,255,226,.32); --txt:#f6fff0; --txt2:#b6d8ae; --accent:#ffcf3f;
+  --display-font:'Chewy','Fredoka','Impact',sans-serif; --display-ls:.04em; }
+body.game-golf::before{ background:
+  radial-gradient(36vw 30vw at 12% 0%, rgba(255,240,170,.24), transparent 64%),
+  radial-gradient(circle at 24% 30%, rgba(255,111,145,.55) 0 3px, transparent 4px) 0 0/210px 170px,
+  radial-gradient(circle at 70% 64%, rgba(255,212,71,.5) 0 3px, transparent 4px) 60px 40px/260px 210px,
+  repeating-linear-gradient(118deg, rgba(255,255,255,.035) 0 6vw, transparent 6vw 12vw),
+  linear-gradient(180deg,#24602c,#17401d 58%,#0d2611); }
+body.game-golf[data-mgth=pirate]:not(.flat)::before{ background:
+  radial-gradient(40vw 34vw at 88% 0%, rgba(255,240,190,.34), transparent 62%),
+  repeating-linear-gradient(174deg, rgba(255,255,255,.09) 0 3px, transparent 3px 5vh),
+  linear-gradient(180deg,#0f5c78 0,#1b8597 24%,#58b5ae 33%,#bfa36a 34.5%,#a5854c 60%,#6d5228); }
+body.game-golf[data-mgth=banquise]:not(.flat)::before{ background:
+  radial-gradient(60vw 22vw at 30% 6%, rgba(110,255,200,.24), transparent 66%), radial-gradient(50vw 18vw at 76% 12%, rgba(150,140,255,.24), transparent 66%),
+  radial-gradient(circle at 30% 40%, rgba(255,255,255,.8) 0 1.4px, transparent 2.2px) 0 0/150px 130px,
+  linear-gradient(180deg,#0f2742,#1f4a6e 55%,#5e93b8); }
+body.game-golf[data-mgth=espace]:not(.flat)::before{ background:
+  radial-gradient(46vw 34vw at 82% 14%, rgba(150,70,220,.36), transparent 66%), radial-gradient(44vw 36vw at 10% 84%, rgba(30,120,220,.3), transparent 66%),
+  radial-gradient(circle at 20% 30%, rgba(255,255,255,.85) 0 1px, transparent 1.6px) 0 0/170px 130px,
+  radial-gradient(circle at 70% 60%, rgba(255,255,255,.55) 0 1px, transparent 1.5px) 40px 20px/230px 190px,
+  linear-gradient(180deg,#070a22,#10143a 60%,#090b22); }
+body.game-golf .logo, body.game-golf .shead h3, body.game-golf .etitle, body.game-golf .bann, body.game-golf .champ,
+body.game-golf button.primary, body.game-golf #tourBar, body.game-golf #readyBar .rbtn, body.game-golf .settings h4,
+body.game-golf .gtab, body.game-golf .ghosttab, body.game-golf #xfade{ font-weight:400; }   /* Chewy n'existe qu'en graisse 400 */
+body.game-golf button, body.game-golf #gamemenu, body.game-golf .bar, body.game-golf #msg,
+body.game-golf .pc, body.game-golf .settings, body.game-golf .touch, body.game-golf .readybar{ border-radius:14px; }
+body.game-golf button.primary, body.game-golf .bar>button.primary{ background:linear-gradient(180deg,#ffd95a,#f2a91e); color:#2a1c04; border-color:#a86a06;
+  box-shadow:0 2px 0 #7a4b04,0 8px 18px -8px rgba(255,207,63,.8); }
+body.game-golf .logo{ letter-spacing:.06em; background:linear-gradient(92deg,#ffffff,#a8ee7c 50%,#ffcf3f); -webkit-background-clip:text; background-clip:text; filter:drop-shadow(0 2px 1px rgba(0,0,0,.5)); }
+body.game-golf .shead{ border-bottom-color:rgba(255,207,63,.36); }
+body.game-golf:not(.flat) canvas{ box-shadow:0 16px 50px rgba(0,0,0,.55),0 0 46px -6px rgba(190,255,160,.22); }
+#mgc{ touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; cursor:crosshair; }   /* on vise en tirant sur le terrain */
+
 /* ---------- 🏁 MICRO MACHINES — salle de jeux (voitures-jouets, damier d'arrivée, jaune et rouge de boîte de jouets) ---------- */
 body.game-micro{ --bg0:#0b0d1a; --bg1:#141832; --panel:rgba(20,24,46,.88); --panel2:rgba(34,40,74,.6);
   --border:rgba(255,246,224,.14); --border2:rgba(255,246,224,.3); --txt:#fff6e0; --txt2:#b9bfd8; --accent:#ffd23a;
@@ -969,6 +1007,8 @@ body.flat .joyknob{ -webkit-box-shadow:none; box-shadow:none; }
 #gamemenu .gtab[data-id="foot"]{ font-family:'Russo One','Impact',sans-serif; font-weight:400; letter-spacing:.03em; color:#7ee08f; border-radius:4px; }
 #gamemenu .gtab[data-id="patate"]{ font-family:'Lilita One','Fredoka','Impact',sans-serif; font-weight:400; letter-spacing:.03em; color:#f5b35a; border-radius:12px; }
 #gamemenu .gtab[data-id="micro"]{ font-family:'Racing Sans One','Russo One','Impact',sans-serif; font-weight:400; letter-spacing:.02em; color:#ffd23a; border-radius:8px; }
+#gamemenu .gtab[data-id="golf"]{ font-family:'Chewy','Fredoka','Impact',sans-serif; font-weight:400; letter-spacing:.04em; color:#a8ee7c; border-radius:14px; }
+#gamemenu .gtab.on[data-id="golf"]{ background:linear-gradient(180deg,#7fd054,#3f9a34); color:#0c2408; box-shadow:0 2px 0 #1c5a14; }
 #gamemenu .gtab.on[data-id="pong"]{ background:linear-gradient(92deg,#ff5db4,#7c3cff); color:#fff; }
 #gamemenu .gtab.on[data-id="tron"]{ background:linear-gradient(92deg,#1fe0ff,#0a86ff); color:#021018; }
 #gamemenu .gtab.on[data-id="tank"]{ background:linear-gradient(180deg,#8a7a2e,#5e4a1c); color:#fff6dc; box-shadow:0 2px 0 #2a2010; }
@@ -989,6 +1029,7 @@ body.game-sumo{ --ok:#e0b23c; --okTxt:#ffe6a6; }
 body.game-foot{ --ok:#ffc24a; --okTxt:#ffe6a6; }   /* ambre du tableau d'affichage */   /* or, pas vermillon : un état ON rouge se lirait comme une erreur */
 body.game-patate{ --ok:#f0c768; --okTxt:#ffe9b0; }   /* or, pas rouge : un état ON rouge se lirait comme une erreur */
 body.game-micro{ --ok:#ffd23a; --okTxt:#fff0b0; }
+body.game-golf{ --ok:#8be04e; --okTxt:#dcffc4; }
 
 /* ---- D. Fonds de page — au niveau du Sumo (23/09) ----
    Même recette que le dohyō : une MATIÈRE (pas un simple dégradé), des SOURCES DE LUMIÈRE, un BANDEAU
@@ -1239,6 +1280,9 @@ body.game-micro .pc{ background:linear-gradient(180deg,rgba(28,32,60,.94),rgba(1
   border-top:3px solid #ffd23a; box-shadow:0 2px 0 rgba(0,0,0,.42); }                        /* plaque de course : liseré jaune */
 body.game-micro .pc.me{ box-shadow:0 0 0 1.5px currentColor inset,0 0 22px -6px currentColor,0 2px 0 rgba(0,0,0,.42); }
 body.game-micro .pc.lead{ border-top-color:#ffffff; border-top-style:dashed; }   /* en tête de la course */
+body.game-golf .pc{ background:linear-gradient(180deg,rgba(26,60,32,.94),rgba(12,32,16,.94)); border-color:rgba(236,255,226,.18);
+  border-top:3px solid #8be04e; box-shadow:0 2px 0 rgba(0,0,0,.42); }                        /* carte de score : liseré gazon */
+body.game-golf .pc.me{ box-shadow:0 0 0 1.5px currentColor inset,0 0 22px -6px currentColor,0 2px 0 rgba(0,0,0,.42); }
 body.game-patate .pc.hot{ border-top-color:#ff3b2a; box-shadow:0 0 0 1.5px #ff3b2a inset,0 0 18px -4px #ff3b2a,0 2px 0 rgba(0,0,0,.42); }   /* porte la patate */
 /* Foot : panneau Terrain & bonus (grille de 3, pas de gap flex : vieux iOS) et troisième bouton tactile (sprint) */
 .ftTer{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-gap:6px; margin:4px 0 6px; }
@@ -1266,10 +1310,10 @@ body.flat #xfade{ text-shadow:none; }
    Chaque carte reste un .gtab : police, couleur, rayon et état .on par jeu viennent
    des règles « A. Onglets multi-identités » ci-dessus ; le grisage non-game-master
    (body.not-gm) aussi. Grille avec grid-gap (pas de gap en flex : vieux iOS).
-   PC : 9 en ligne · fenêtre étroite : 5 + 4 · téléphone : 3 × 3 compact.
+   PC et fenêtre étroite : 5 + 5 · téléphone : 4 + 4 + 2 compact.
    ============================================================================ */
 .shellrow.avitrine{ width:100%; max-width:1180px; }
-#gamemenu.vitrine{ display:grid; grid-template-columns:repeat(9, minmax(0,1fr)); grid-gap:8px; gap:8px;
+#gamemenu.vitrine{ display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); grid-gap:8px; gap:8px;
   -webkit-box-flex:1; -ms-flex:1 1 100%; flex:1 1 100%; width:100%; padding:8px; }
 #gamemenu .vcard{ display:block; position:relative; min-width:0; padding:5px 5px 7px; text-align:center; line-height:1.15;
   background:rgba(8,10,22,.5); border:1px solid var(--border2); overflow:hidden;
@@ -1284,8 +1328,7 @@ body.flat #gamemenu .vcard{ -webkit-transition:none; transition:none; }
 #gamemenu .vcard[data-id="tron"] .vscene{ border-radius:1px; }
 #gamemenu .vcard[data-id="tank"] .vscene, #gamemenu .vcard[data-id="sumo"] .vscene, #gamemenu .vcard[data-id="foot"] .vscene{ border-radius:3px; }
 #gamemenu .vcard[data-id="snake"] .vscene, #gamemenu .vcard[data-id="bomb"] .vscene, #gamemenu .vcard[data-id="patate"] .vscene{ border-radius:11px; }
-#gamemenu .vcard[data-id="micro"] .vscene{ border-radius:5px; }
-@media (min-width:601px) and (max-width:1100px){ #gamemenu.vitrine{ grid-template-columns:repeat(5, minmax(0,1fr)); } }   /* 9 cartes : en dessous de ~1100 px, 5 + 4 plutôt que des noms tronqués */
+#gamemenu .vcard[data-id="micro"] .vscene{ border-radius:5px; } #gamemenu .vcard[data-id="golf"] .vscene{ border-radius:12px; }
 .vname{ display:block; margin-top:6px; font-size:15px; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .vsub{ display:block; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; min-height:2.5em; margin-top:3px;
   font:500 10.5px/1.25 system-ui,-apple-system,"Segoe UI",sans-serif; letter-spacing:normal; text-transform:none; opacity:.8; }
@@ -1295,8 +1338,9 @@ body.flat #gamemenu .vcard{ -webkit-transition:none; transition:none; }
   .shellrow.avitrine{ max-width:760px; }
   .vscene{ height:74px; }
 }
-@media (max-width:600px){                          /* téléphone : 3 × 3 compact, l'accroche passe dans le title */
-  #gamemenu.vitrine{ grid-template-columns:repeat(3, minmax(0,1fr)); grid-gap:6px; gap:6px; padding:6px; }
+@media (max-width:600px){                          /* téléphone : 4 + 4 + 2 compact, l'accroche passe dans le title */
+  #gamemenu.vitrine{ grid-template-columns:repeat(8, minmax(0,1fr)); grid-gap:5px; gap:5px; padding:6px; }
+  #gamemenu .vcard{ grid-column:span 2; } #gamemenu .vcard:nth-child(9){ grid-column:3 / span 2; }   /* 4 + 4 + 2 centrés */
   #gamemenu .vcard{ padding:4px 4px 5px; }
   .vscene{ height:48px; }
   .vname{ margin-top:4px; font-size:12.5px; }
@@ -1306,5 +1350,4 @@ body.flat #gamemenu .vcard{ -webkit-transition:none; transition:none; }
 @media (max-width:370px){ .vscene{ height:40px; } .vname{ font-size:11.5px; } }
 @media (max-width:600px){ #gamemenu .vcard[data-id="patate"] .vname, #gamemenu .vcard[data-id="micro"] .vname{ font-size:11px; } }   /* « Patate chaude » : le nom le plus long, il doit tenir dans une carte de téléphone */
 @media (max-width:370px){ #gamemenu .vcard[data-id="patate"] .vname, #gamemenu .vcard[data-id="micro"] .vname{ font-size:10px; } }
-@media (min-width:1101px){ #gamemenu .vcard[data-id="micro"] .vname{ font-size:14px; } }   /* 9 cartes en ligne : « Micro Machines » tient sans être tronqué */
 @media (prefers-reduced-motion:reduce){ #gamemenu .vcard{ -webkit-transition:none; transition:none; } }
