@@ -1147,6 +1147,24 @@ body.game-bomb:not(.flat)::after{ content:''; position:fixed; top:0; right:0; bo
   -webkit-animation:bmScintille 3.8s ease-in-out infinite alternate; animation:bmScintille 3.8s ease-in-out infinite alternate; }
 @-webkit-keyframes bmScintille{ from{ opacity:.82; } to{ opacity:1; } }
 @keyframes bmScintille{ from{ opacity:.82; } to{ opacity:1; } }
+/* Bomberman : le fond suit le décor de la carte (data-bmtheme posé par le client ; « bonbon » = le fond ci-dessus) */
+body.game-bomb[data-bmtheme=ile]:not(.flat)::before{ background:
+  radial-gradient(9vw 7vw at 84% 13%, rgba(255,238,170,.55), rgba(255,220,130,.16) 46%, transparent 70%) no-repeat,
+  radial-gradient(58vw 15vw at 14% 104%, #c9a566 0 62%, #a98549 63% 66%, transparent 67%) no-repeat,
+  radial-gradient(62vw 13vw at 92% 105%, #b8945a 0 62%, #987642 63% 66%, transparent 67%) no-repeat,
+  repeating-linear-gradient(178deg, transparent 0 25px, rgba(210,246,252,.09) 25px 27px, transparent 27px 58px),
+  linear-gradient(180deg, #0c4a6b 0%, #127391 44%, #1a8fa8 45%, #0f6680 100%); }
+body.game-bomb[data-bmtheme=manoir]:not(.flat)::before{ background:
+  radial-gradient(circle at 86% 15%, #f6ecc4 0 3.1vw, rgba(246,236,196,.2) 3.2vw 5vw, rgba(246,236,196,.07) 8.4vw, transparent 11vw) no-repeat,
+  radial-gradient(rgba(255,255,255,.4) 1px, transparent 1.6px) 0 0 / 97px 83px,
+  radial-gradient(54vw 17vw at 10% 104%, #0d0918 0 66%, transparent 67%) no-repeat,
+  radial-gradient(60vw 14vw at 94% 105%, #120c20 0 66%, transparent 67%) no-repeat,
+  radial-gradient(60vw 22vw at 50% 100%, rgba(255,140,50,.16), transparent 66%) no-repeat,
+  linear-gradient(180deg, #130d26 0%, #261a47 58%, #3f2a5e 100%); }
+body.game-bomb[data-bmtheme=ile]::after{ filter:hue-rotate(222deg) saturate(.8); }
+body.game-bomb[data-bmtheme=manoir]::after{ filter:hue-rotate(58deg) saturate(.9) brightness(.82); }
+body.playing.dock.game-bomb[data-bmtheme=ile] .stage{ --amb:#0e4257; }
+body.playing.dock.game-bomb[data-bmtheme=manoir] .stage{ --amb:#171029; background-image:none; }
 
 /* Les bandeaux du haut (Tanks, Bomberman) restent FINS : les 6 interfaces gardent exactement les mêmes
    coordonnées de menus d'un jeu à l'autre (retour utilisateur du 23/09 : tout sautait au changement de jeu). */

@@ -3,7 +3,7 @@
 > Dossier : `Documents\PONG\pong-line\` (source unique de vérité).
 > **Plateforme multijeux** : un hub Node.js **autoritatif** sert plusieurs jeux sélectionnables ;
 > **une seule partie active à la fois** (jeu choisi dans un lobby commun).
-> **Jeux : Pong · Tron · Tanks · Bomberman · Snake · Sumo · Foot · Patate chaude.** **Zéro dépendance** (WebSocket implémenté à la main). Un appareil par joueur.
+> **Jeux : Pong · Tron · Tanks · Bomberman · Snake · Sumo · Foot · Patate chaude · Micro Machines.** **Zéro dépendance** (WebSocket implémenté à la main). Un appareil par joueur.
 > **En production** : GitHub `theol-trying/On-line` → **Render** (HTTPS/`wss://`) + **Upstash Redis** (classement + avatars).
 > Consignes projet permanentes : **zéro dépendance npm, zéro build, aucun fichier binaire** ; secrets via `process.env` uniquement.
 > L'assistant gère **git** (commit + push) depuis septembre 2026, et **Node est installé depuis le 21/09/2026** :
@@ -109,6 +109,10 @@ Pour **ajouter un jeu** : créer `games/<id>/server.js` + `public/games/<id>/{cl
 - **5 minutes au plus** (`TIME_CAP`, 22/12) : une manche entre absents ne finissait jamais. Au temps : le plus de vies de l'équipe, puis le
   plus d'éliminations, sinon nul. Compte à rebours la dernière minute (`tl`, comme Pong). La plus longue vraie manche : 147 s.
 - **Collision tank-tank** + légère poussée. Équipes (⚔) + **mode manches** 🏁 (`WIN_TARGETS=[1,3,5]`, « REMPORTE LE MATCH »).
+- **Quatre décors (22/12)** — `public/games/tank/decors.js` : désert (l'historique, dans `client.js`), neige, ville la nuit, jungle.
+  Bouton `#tkDecor` (« au hasard » par défaut, jamais deux fois le même de suite), message `{t:'decor'}` (GM_ONLY), snapshot `dec`
+  (index dans `DECORS` de `shared.js`) et `decSel`. Purement visuel. Règle commune : gris = indestructible, brun ou rouge = cassable,
+  case lente toujours cernée. Le fond de page suit `body[data-tkdec]`.
 - Commandes : ←→ / AD tourner, ↑↓ / WS avancer/reculer, **Espace** tirer, **E/Maj** mine, **P** pause ; tactile ↺▲▼↻🔥◈.
 - Messages C→S : input{left,right,fwd,back,fire}, mine, start, pause, mode, bots, arena, wintarget, ff, lbreset.
 
@@ -123,6 +127,10 @@ Pour **ajouter un jeu** : créer `games/<id>/server.js` + `public/games/<id>/{cl
 - **Mode revanche** (bouton ☠, OFF par défaut, ≥2 joueurs) : à la mort, le joueur ne disparaît pas → devient **revenant** sur l'**anneau du bord** (`RING`, sens horaire) ; il se déplace le long du cadre (`revMove`, `REV_MOVE_EVERY=5`) et **pose des bombes vers la case intérieure adjacente** (`revBomb`/`innerCell`). S'il élimine un **vivant** depuis le bord, il **ressuscite** (`reviveRevenant` : spawn ou `freeInteriorCell`, invuln 2 s). Fin via `roundOver()` : plus aucun vivant **ou** un seul camp présent (vivant **ou** revenant) ; **terminaison garantie par la mort subite** (l'arène se remplit → plus de case de résurrection). `endRound` revanche : gagnant = seul camp présent, sinon meilleur total de kills ; places = vivants d'abord puis par `elimTick`. Snapshot : `revenge`, joueur `rvn`. Client : revenant translucide sur le bord + case visée (pour soi), badge HUD « ☠ revanche ».
 - Commandes : ↑↓←→ / WASD, **Espace/B** bombe, **X/Maj** action, **P** pause ; tactile : dpad + 💣 + 🧤.
 - Messages C→S : input{up,down,left,right}, bomb, action, start, pause, mode, gen, ff, lbreset.
+- **Un décor par carte (22/12)** — `public/games/bomb/themes.js` : Symétrique = Confiserie (dessinée dans `client.js`), Aléatoire = Île au
+  trésor, 4 coins = Manoir hanté. 4e choix du bouton 🧱, « Au hasard », **par défaut** : une des trois à chaque manche, jamais deux fois
+  la même de suite (déduite de la date en « défi du jour »). Snapshot : `gen` = choix (0-3), `carte` = carte jouée (0-2). Un thème =
+  sol, enceinte (`bord`), bloc dur (froid), trois caisses (chaudes), éclats, ambiance. Fond de page : `body[data-bmtheme]`.
 - **Jamais figé (17/12)** — retours de partie : « bloqués par les blocs qui tombent à la fin » et « les bombes nous bloquent en
   les posant, même nos propres bombes ». Cause commune : la hitbox (rayon `PR - 1`) restait DANS un obstacle, et `freeAt`
   refusait alors chaque pas. Une bombe ne laissait passer que les joueurs dont le CENTRE était sur sa case : tout joueur à
@@ -199,7 +207,10 @@ Pour **ajouter un jeu** : créer `games/<id>/server.js` + `public/games/<id>/{cl
   supérieur, états ON en **or** (un ON rouge se lirait comme une erreur), fond plein écran `body.playing.dock.game-sumo .stage`.
   Canvas : plate-forme d'argile, cordon de paille segmenté au rayon actuel (pulse au rétrécissement), shikiri-sen, 4 pompons
   du tsuriyane, lutteurs à mawashi aux couleurs/motif du siège (`seatPattern`), chonmage orienté ; sortie = envol en tournoyant
-  + « OUT ». Écran titre : « SUMO » devant un ensō. Musique in-sen (0,1,5,7,8), taiko, flûte. Victoire : **pétales de sakura** (`CELEB.sumo`).
+  + « OUT ». **La salle (22/12)** — `public/games/sumo/salle.js` : `creerSalle` (public sur coussins, juges ; chacun agite l'éventail d'un
+  lutteur ; `bravo`, `frisson`, `victoire` avec coussins lancés), `creerArbitre` (gyōji au bord du cercle, à l'écart des lutteurs, désigne
+  le vainqueur), `creerSable` (calque de traces, sel, poussière ; balayé à chaque manche). La vue recule de `VK` pour gagner la bande `TR` :
+  tout ce qui se dessine hors caméra passe par `versCadre()`. Écran titre : « SUMO » devant un ensō. Musique in-sen (0,1,5,7,8), taiko, flûte. Victoire : **pétales de sakura** (`CELEB.sumo`).
 
 ---
 
@@ -236,6 +247,9 @@ collé au personnage qui le prend en premier. Pas de bonus/malus pour le moment,
   `ball{x,y,o,l}`, `players` = 10 sièges `{seat,name,team,connected,playing,alive,bot,edge,x,y,a,lives,goals,kills,tk,tcd,st,
   place,elimTick,elimBy}`. Événements : shot · grab · slide · tackle (steal) · deflect · post · wall · goal (by, own,
   lives) · out · whistle (start/go/kick/end) · sd.
+- **Le stade (22/12)** — `public/games/foot/stade.js` : `creerStade` (gradins, spectateurs aux couleurs de chaque cage, humeurs au but, au
+  poteau, à l'arrêt, ola, fumigènes, pylônes, filets souples) et `creerUsure` (pelouse marquée par les courses et les tacles, un tiers effacé
+  entre deux manches). Même recul de vue que le Sumo (`TR`, `VK`, `versCadre()`). Il remplace les tribunes en pointillés ci-dessous.
 - **Client** (identité « Stade de nuit », police Russo One) : tribunes en pointillés de couleur, panneaux publicitaires,
   pelouse tondue en bandes découpée au polygone, craie (contour, rond central, arcs de surface, points de pénalty,
   quarts de cercle), cages avec filet qui ondule au but, bande à la couleur du propriétaire, ses vies en ballons derrière

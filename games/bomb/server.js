@@ -61,7 +61,7 @@ let SPAWNS = spawnsFor(MAX_SEATS);
 // Spirale de mort subite — recalculée à chaque changement de taille de grille (cf. setGridB).
 const buildSpiral = () => { const res = []; let x0 = 1, y0 = 1, x1 = GW - 2, y1 = GH - 2; while (x0 <= x1 && y0 <= y1) { for (let x = x0; x <= x1; x++) res.push([x, y0]); for (let y = y0 + 1; y <= y1; y++) res.push([x1, y]); if (y1 > y0) for (let x = x1 - 1; x >= x0; x--) res.push([x, y1]); if (x1 > x0) for (let y = y1 - 1; y >= y0 + 1; y--) res.push([x0, y]); x0++; y0++; x1--; y1--; } return res; };
 let SD_SPIRAL = buildSpiral();
-const GEN_NAMES = ['Symétrique', 'Aléatoire', '4 coins'];
+const GEN_NAMES = ['Symétrique', 'Aléatoire', '4 coins', 'Au hasard'];   // 3 = une des trois à chaque manche ; le client habille chacune de son thème (confiserie, île, manoir)
 // mode revanche : anneau des cases du cadre (sens horaire) où les morts viennent bombarder l'arène
 const buildRing = () => { const r = []; for (let x = 0; x < GW - 1; x++) r.push([x, 0]); for (let y = 0; y < GH - 1; y++) r.push([GW - 1, y]); for (let x = GW - 1; x > 0; x--) r.push([x, GH - 1]); for (let y = GH - 1; y > 0; y--) r.push([0, y]); return r; };
 let RING = buildRing(), RING_LEN = RING.length;
@@ -89,7 +89,7 @@ function bombConnected(solid, spawns) {
 }
 
 export function createBomb(room) {
-  let players, cells, bombs, blasts, pickups, gameState, tick, round, countdownUntil, winner, fx, mode, nteams, nParts, deaths, endTick, sdIndex, sd, genStyle, ff, warpOf, revenge, botCount, botDiff;
+  let players, cells, bombs, blasts, pickups, gameState, tick, round, countdownUntil, winner, fx, mode, nteams, nParts, deaths, endTick, sdIndex, sd, genStyle, ff, warpOf, revenge, botCount, botDiff, carte;
   let lastGrid = '';                                 // dernière grille émise (delta : on n'émet que si changement)
   let seatByMid = {};
   let daily = false;                                 // « Défi du jour » : piloté par le hub (réglage de plateforme)
@@ -131,7 +131,7 @@ export function createBomb(room) {
   function fullReset() {
     match.reinit();
     players = makePlayers(); cells = new Array(GW * GH).fill(0); bombs = []; blasts = []; pickups = [];
-    gameState = 'lobby'; tick = 0; round = 0; winner = null; fx = []; mode = 'ffa'; nteams = 0; nParts = 0; deaths = 0; endTick = 0; sdIndex = 0; sd = false; genStyle = 0; ff = false; warpOf = {}; revenge = false; botCount = 0; botDiff = 1; seatByMid = {};
+    gameState = 'lobby'; tick = 0; round = 0; winner = null; fx = []; mode = 'ffa'; nteams = 0; nParts = 0; deaths = 0; endTick = 0; sdIndex = 0; sd = false; genStyle = 3; carte = Math.floor(Math.random() * 3); ff = false; warpOf = {}; revenge = false; botCount = 0; botDiff = 1; seatByMid = {};
   }
 
   const connectedCount = () => players.filter(p => p.member).length;
@@ -150,8 +150,9 @@ export function createBomb(room) {
     const spawns = parts.map((p, i) => SPAWNS[i]);
     // « Défi du jour » : générateur déterministe dérivé de la date -> même carte pour tout le monde pendant 24 h
     const rnd = daily ? dailyRng('bomb|' + genStyle + '|' + parts.length) : Math.random;
+    if (genStyle < 3) carte = genStyle; else if (daily) carte = Math.floor(rnd() * 3) % 3; else carte = (carte + 1 + Math.floor(Math.random() * 2)) % 3;   // au hasard : jamais deux fois la même de suite
     let solid = null;
-    for (let a = 0; a < 24; a++) { const s = genSolidSetB(genStyle, 0.18, safe, rnd); if (bombConnected(s, spawns)) { solid = s; break; } } // murs procéduraux + connectivité garantie
+    for (let a = 0; a < 24; a++) { const s = genSolidSetB(carte, 0.18, safe, rnd); if (bombConnected(s, spawns)) { solid = s; break; } } // murs procéduraux + connectivité garantie
     if (!solid) { solid = new Set(); for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) if (x % 2 === 0 && y % 2 === 0 && !safe.has(idx(x, y))) solid.add(idx(x, y)); } // repli : piliers classiques
     cells = new Array(GW * GH).fill(0);
     for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) if (gx === 0 || gy === 0 || gx === GW - 1 || gy === GH - 1) cells[idx(gx, gy)] = 1; // cadre
@@ -561,7 +562,7 @@ export function createBomb(room) {
     if (sendGrid) lastGrid = g;
     return {
       gs: gameState, count: gameState === 'countdown' ? Math.max(0, Math.ceil((countdownUntil - tick) / TICK_HZ)) : 0,
-      round, winner, fx, connected: connectedCount(), botCount, maxBots: maxBots(), botDiff, mode, nteams, sd, gen: genStyle, ff, revenge,
+      round, winner, fx, connected: connectedCount(), botCount, maxBots: maxBots(), botDiff, mode, nteams, sd, gen: genStyle, carte, ff, revenge,
       gw: GW, gh: GH,                                                              // taille de grille : le client recale CELL et ARENA
       grid: sendGrid ? g : undefined,
       bombs: bombs.map(b => { const o = { x: b.gx, y: b.gy, f: b.fuse, p: b.power }; if (b.remote) o.r = true; return o; }),   // r : présent seulement s'il est vrai
@@ -619,7 +620,7 @@ export function createBomb(room) {
     else if (m.t === 'pause') { if (gameState === 'play') gameState = 'paused'; else if (gameState === 'paused') gameState = 'play'; }
     else if (m.t === 'abort') backToLobby();
     else if (m.t === 'mode') { if (editable()) { const v = validModes(partCount()); mode = v[(v.indexOf(mode) + 1) % v.length] || 'ffa'; } }
-    else if (m.t === 'gen') { if (editable()) genStyle = (genStyle + 1) % 3; }
+    else if (m.t === 'gen') { if (editable()) { genStyle = (genStyle + 1) % 4; if (genStyle < 3) carte = genStyle; } }
     else if (m.t === 'daily') daily = !!m.on;          // poussé par le hub (réglage de plateforme)
     else if (m.t === 'ff') { if (editable()) ff = !ff; }
     else if (m.t === 'revenge') { if (editable()) revenge = !revenge; }

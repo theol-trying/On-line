@@ -11,6 +11,7 @@ import { createMusic } from '../../music.js';
 // bruitages : boîte partagée (bus compressé + salle) et recettes « Confiserie » propres au jeu (écoutables sur /sons.html)
 import { creerSfx } from '../../sfx.js';
 import { SONS, SALLE, NIVEAU } from './sons.js';
+import { CARTES, creerThemes } from './themes.js';   // un décor par façon de générer la carte
 import { seatPattern, SEAT_GLYPH } from '../../patterns.js';
 import { initGameMsg, msgPerso, msgGlobal } from '../../gamemsg.js';
 import { arenaSize } from '../../layout.js';   // taille du plateau : commune aux 5 jeux (mode plein écran compris)
@@ -58,7 +59,7 @@ const TEAMPAL = { normal: ['#4a9ee0', '#e06240', '#2aaf7a', '#cc9010', '#9b6cf0'
 const TEAM_LETTER = ['A', 'B', 'C', 'D', 'E'];
 const MODE_NAME = { ffa: 'Chacun pour soi', '2v2': '2 v 2', '2v2v2': '2 v 2 v 2', '3v3': '3 v 3', '4v4': '4 v 4', '2v2v2v2': '2 v 2 v 2 v 2', '3v3v3': '3 v 3 v 3', '5v5': '5 v 5', '2v2v2v2v2': '2 v 2 v 2 v 2 v 2' };
 const MAX_SEATS = 10;                                // aligné sur le serveur
-const GEN_NAMES = ['Symétrique', 'Aléatoire', '4 coins'];
+const GEN_NAMES = ['Symétrique', 'Aléatoire', '4 coins', 'Au hasard'];
 // Retour de test : « les icônes ne sont pas forcément claires ». On DIT donc l'effet, pas le nom.
 // Libellés courts (lus en une fraction de seconde) : [icône, texte]. Source de vérité = le panneau
 // d'aide de Bomberman (index.html) et applyPick() du serveur. Ce sont des CONSTANTES : jamais de
@@ -415,6 +416,7 @@ export default (function () {
     if (m.gw && m.gw !== GW) { GW = m.gw; GH = m.gh || m.gw; ARENA = GW * CELL; clearFx(); }   // grille redimensionnée (nb de participants)
     if (m.grid === undefined && snap) m.grid = snap.grid;   // delta réseau : grille absente = inchangée
     snap = m; teamMode = m.mode && m.mode !== 'ffa';
+    if (CARTES[m.carte | 0] && ((m.carte | 0) !== carte || document.body.getAttribute('data-bmtheme') !== CARTES[carte].id)) { carte = m.carte | 0; TH = THEMES[carte]; sprKey = ''; document.body.setAttribute('data-bmtheme', CARTES[carte].id); }   // le fond de page suit le décor
     gsNow = m.gs; EF.suivre(m.gs); applyPlaying(m.gs);   // plein écran jusqu'à « Accueil » : à 'over' la page garde la mise en page de partie
     if (matchBtn) matchBtn.maj(m.match, m.gs);
     document.body.classList.toggle('paused', m.gs === 'paused');
@@ -462,7 +464,7 @@ export default (function () {
     if (diffBtn) { diffBtn.disabled = !idle; diffBtn.textContent = '🎯 IA : ' + (DIFF_NAMES[m.botDiff] || 'Normale'); }
     modeBtn.disabled = !(idle && (total === 4 || total === 6 || total >= 8));   // modes d'équipe : 4, 6, 8, 9 ou 10 participants
     modeBtn.textContent = '⚔ ' + (MODE_NAME[m.mode] || m.mode); modeBtn.classList.toggle('on', teamMode);
-    genBtn.disabled = !idle; genBtn.textContent = '🧱 ' + (GEN_NAMES[m.gen] || 'Map');
+    genBtn.disabled = !idle; genBtn.textContent = '🧱 ' + (GEN_NAMES[m.gen] || 'Map') + ' ' + (CARTES[m.gen] ? CARTES[m.gen].i : '🎲'); genBtn.title = CARTES[m.gen] ? 'Décor : ' + CARTES[m.gen].nom : 'Une carte et un décor différents à chaque manche';
     ffBtn.disabled = !(idle && teamMode); ffBtn.textContent = '🤝 Tir allié : ' + (m.ff ? 'ON' : 'OFF'); ffBtn.classList.toggle('on', !!m.ff);
     if (revBtn) { revBtn.disabled = !idle; revBtn.textContent = '☠ Revanche : ' + (m.revenge ? 'ON' : 'OFF'); revBtn.classList.toggle('on', !!m.revenge); }
   }
@@ -533,8 +535,8 @@ export default (function () {
       if (A.reduceFx) return;
       wallAnims.push({ x: f.x, y: f.y, born: now }); if (wallAnims.length > 30) wallAnims.shift();
       const v = BOXV[boxVar(f.x, f.y)], x = cpx(f.x), y = cpx(f.y);
-      bits(x, y, 9, [v.a, v.b, v.rib, CANDY[(f.x + f.y) % CANDY.length]], 2.4, 700);
-      burst(x, y, 3, 0.6, '255,246,236', 'puff', 520, 5);
+      bits(x, y, 9, TH ? TH.eclats[boxVar(f.x, f.y)] : [v.a, v.b, v.rib, CANDY[(f.x + f.y) % CANDY.length]], 2.4, 700);
+      burst(x, y, 3, 0.6, TH ? TH.poussiere : '255,246,236', 'puff', 520, 5);
       return;
     }
     if (f.type === 'warp') {
@@ -617,6 +619,8 @@ export default (function () {
 
   // ───────────────────────── sprites pré-rendus (repère 40 × 40 par case) ─────────────────────────
   let spr = null, sprKey = '';
+  const THEMES = creerThemes({ rr, oval, rng, hash2 }); let carte = 0, TH = null, brumeCv = null;   // TH null = Confiserie, dessinée ici même
+  function brume() { if (!brumeCv) { brumeCv = document.createElement('canvas'); brumeCv.width = 128; brumeCv.height = 64; const g = brumeCv.getContext('2d'); g.scale(1, 0.5); const r = g.createRadialGradient(64, 64, 4, 64, 64, 63); r.addColorStop(0, 'rgba(236,230,255,1)'); r.addColorStop(0.5, 'rgba(226,218,250,0.5)'); r.addColorStop(1, 'rgba(226,218,250,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); } return brumeCv; }
   const glowCache = {};
   function mkSprite(fn, w, h) {
     const sc = cv.width / ARENA * CELL / 40, c = document.createElement('canvas');
@@ -631,7 +635,7 @@ export default (function () {
     g.fillStyle = gr; g.fillRect(0, 0, 48, 48); return (glowCache[rgb] = c);
   }
   function ensureSprites() {
-    const key = cv.width + '|' + ARENA + '|' + (A.contrast ? 1 : 0);
+    const key = cv.width + '|' + ARENA + '|' + (A.contrast ? 1 : 0) + '|' + carte;
     if (spr && key === sprKey) return;
     sprKey = key; bgKey = ''; terrainKey = '';
     const OL = A.contrast ? '#0b0306' : 'rgba(35,14,4,0.95)', LW = A.contrast ? 2.4 : 1.5;
@@ -676,6 +680,10 @@ export default (function () {
       g.beginPath(); g.arc(20, 6, 1.9, 0, TAU); g.fill(); g.stroke();
       g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); oval(g, 10, 8, 3.4, 1.1); g.fill();
     }));
+    if (TH) {                                         // autre décor que la Confiserie : bloc dur, caisses et enceinte du thème
+      const T = TH; spr.choco = mkSprite(g => T.dur(g, OL, LW)); spr.box = T.boites.map(f => mkSprite(g => f(g, OL, LW)));
+      spr.bords = []; for (let k = 0; k < (T.bordPlat ? 4 : 1); k++) for (const f of T.bord) { const r = rng(0x3a1 + k * 77); spr.bords.push(mkSprite(g => f(g, OL, LW, r))); }
+    }
     spr.warp = mkSprite(g => {                        // socle du téléporteur (la sucette tourne en direct)
       const gr = g.createRadialGradient(20, 21, 2, 20, 21, 15); gr.addColorStop(0, '#120a20'); gr.addColorStop(1, '#3a2358');
       g.fillStyle = gr; g.beginPath(); g.arc(20, 21, 14.5, 0, TAU); g.fill();
@@ -737,13 +745,14 @@ export default (function () {
   let spiral = null, spiralKey = '', spiralIdx = null;
   function ensureSpiral() { const key = GW + 'x' + GH; if (spiralKey === key) return; spiralKey = key; spiral = buildSpiral(); spiralIdx = {}; spiral.forEach((c, i) => { spiralIdx[c[1] * GW + c[0]] = i; }); }
   function ensureBg() {
-    const key = cv.width + '|' + GW + '|' + GH + '|' + (A.contrast ? 1 : 0);
+    const key = cv.width + '|' + GW + '|' + GH + '|' + (A.contrast ? 1 : 0) + '|' + carte;
     if (bgCv && key === bgKey) return;
     bgKey = key; terrainKey = '';
     if (!bgCv) bgCv = document.createElement('canvas');
     bgCv.width = cv.width; bgCv.height = cv.height;
     const g = bgCv.getContext('2d'), rnd = rng(0xb0b + GW * 31);
     g.setTransform(cv.width / ARENA, 0, 0, cv.width / ARENA, 0, 0);
+    if (TH) { TH.sol(g, { GW, GH, CELL, ARENA, contraste: A.contrast, rnd }); return; }
     g.fillStyle = K.bg; g.fillRect(0, 0, ARENA, ARENA);
     const spr2 = [[], [], [], [], []], SPR = [K.pink, K.lemon, K.sky, K.cream, '#c79bff'];
     for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
@@ -770,15 +779,17 @@ export default (function () {
     g.drawImage(bgCv, 0, 0, ARENA, ARENA);
     const hidden = {}; dropAnims.forEach(d => { hidden[d.y * GW + d.x] = 1; });   // bloc encore en chute : dessiné en direct
     warpCells = []; solidCells = [];
-    g.fillStyle = 'rgba(8,24,14,0.34)'; g.beginPath();                                                             // ombres portées vers le bas-droite
-    for (let i = 0; i < GW * GH; i++) { const c = grid[i]; if ((c === '1' || c === '2') && !hidden[i]) rr(g, (i % GW) * CELL + 5, ((i / GW) | 0) * CELL + 6, CELL - 3, CELL - 3, 6); }
+    const plat = !!(TH && TH.bordPlat), auBord = i => { const x = i % GW, y = (i / GW) | 0; return x === 0 || y === 0 || x === GW - 1 || y === GH - 1; };
+    g.fillStyle = TH ? TH.ombre : 'rgba(8,24,14,0.34)'; g.beginPath();                                                             // ombres portées vers le bas-droite
+    for (let i = 0; i < GW * GH; i++) { const c = grid[i]; if ((c === '1' || c === '2') && !hidden[i] && !(plat && auBord(i))) rr(g, (i % GW) * CELL + 5, ((i / GW) | 0) * CELL + 6, CELL - 3, CELL - 3, 6); }
     g.fill();
     for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
       const i = gy * GW + gx, c = grid[i], x = gx * CELL, y = gy * CELL;
-      if (c === '1') { if (hidden[i]) continue; const edge = gx === 0 || gy === 0 || gx === GW - 1 || gy === GH - 1; g.drawImage(edge ? spr.biscuit : spr.choco, x, y, CELL, CELL); if (!edge) solidCells.push(i); }
+      if (c === '1') { if (hidden[i]) continue; const edge = gx === 0 || gy === 0 || gx === GW - 1 || gy === GH - 1; g.drawImage(!edge ? spr.choco : !TH ? spr.biscuit : spr.bords[plat ? (gx * 3 + gy * 5) % 4 : TH.quelBord(gx, gy, GW, GH)], x, y, CELL, CELL); if (!edge) solidCells.push(i); }
       else if (c === '2') g.drawImage(spr.box[boxVar(gx, gy)], x, y, CELL, CELL);
       else if (c === '3') { g.drawImage(spr.warp, x, y, CELL, CELL); warpCells.push([gx, gy]); }
     }
+    if (TH && TH.finition) TH.finition(g, { ARENA, CELL, rnd: rng(0xec0) });
     const vg = g.createRadialGradient(ARENA / 2, ARENA / 2, ARENA * 0.35, ARENA / 2, ARENA / 2, ARENA * 0.75);   // vignette douce (les coins = départs : elle reste légère)
     vg.addColorStop(0, 'rgba(12,4,20,0)'); vg.addColorStop(1, 'rgba(12,4,20,' + (A.contrast ? 0.12 : 0.3) + ')');
     g.fillStyle = vg; g.fillRect(0, 0, ARENA, ARENA);
@@ -970,10 +981,11 @@ export default (function () {
   }
   function drawAmbient(now) {
     if (!FX) return;
-    ctx.save(); ctx.globalAlpha = 0.1;                   // ombres de nuages
+    if (TH) TH.ambiance(ctx, now, { ARENA, CELL, GW, GH, lumiere, nuit: dusk, brume: brume() });
+    if (carte !== 2) { ctx.save(); ctx.globalAlpha = 0.1;   // ombres de nuages (pas dans le manoir)
     for (const cl of AMB_CLOUDS) { const x = (cl.ph + now / 1000 * cl.v) % (ARENA + cl.s * 3) - cl.s * 1.5, y = cl.y * ARENA; ctx.drawImage(spr.cloud, x - cl.s * 1.3, y - cl.s * 0.7, cl.s * 2.6, cl.s * 1.4); }
-    ctx.restore();
-    if (solidCells.length) {                          // reflets qui scintillent sur le glaçage du chocolat
+    ctx.restore(); }
+    if (!TH && solidCells.length) {                          // reflets qui scintillent sur le glaçage du chocolat
       ctx.fillStyle = '#fff8ea'; ctx.beginPath();
       for (let s = 0; s < 5; s++) { const cyc = now / 2400 + s * 0.37, n = Math.floor(cyc), t = cyc - n; if (t > 0.3) continue; const c = solidCells[Math.floor(hash2(s, n) * solidCells.length)]; star4(ctx, (c % GW) * CELL + 11, ((c / GW) | 0) * CELL + 8, 3.4 * Math.sin(t / 0.3 * Math.PI)); }
       ctx.fill();
@@ -1180,7 +1192,7 @@ export default (function () {
       if (t >= 1) {
         dropAnims.splice(i, 1); dropVer++;
         psound('drop', d.x);
-        if (FX) { burst(cpx(d.x), cpx(d.y) + 10, 5, 1.4, '200,180,160', 'puff', 520, 4); bits(cpx(d.x), cpx(d.y), 5, ['#6e3c20', '#83502e', '#3a1b0c'], 1.8, 520); ring(cpx(d.x), cpx(d.y), 10, CELL * 0.85, 280, '255,240,220', 3); }
+        if (FX) { burst(cpx(d.x), cpx(d.y) + 10, 5, 1.4, '200,180,160', 'puff', 520, 4); bits(cpx(d.x), cpx(d.y), 5, TH ? TH.eclatsDur : ['#6e3c20', '#83502e', '#3a1b0c'], 1.8, 520); ring(cpx(d.x), cpx(d.y), 10, CELL * 0.85, 280, '255,240,220', 3); }
         shake(nearMe(cpx(d.x), cpx(d.y), CELL * 2.5) ? 4 : 1.8);
         ctx.drawImage(spr.choco, x, y, CELL, CELL);    // l'image où le terrain n'est pas encore recomposé
         continue;
@@ -1302,6 +1314,7 @@ export default (function () {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `800 64px ${FONT}`; ctx.lineJoin = 'round'; ctx.lineWidth = 8; ctx.strokeStyle = K.ink; ctx.strokeText(n > 0 ? '' + n : '!', c - 3, c + 2); ctx.fillStyle = '#fff'; ctx.fillText(n > 0 ? '' + n : '!', c - 3, c + 2);
     inkText(n > 0 ? 'Mèche allumée…' : 'BOUM !', c, c + 72, sf(15), K.cream, ARENA - 16);
+    if (CARTES[carte]) inkText(CARTES[carte].nom, c, c - 78, sf(17), K.lemon, ARENA - 16);   // le décor de la manche
   }
   function drawGoBurst(now) {                          // « BOUM ! » de bande dessinée au lancement
     const T = FX ? 650 : 450, t = (now - goAt) / T; if (!goAt || t >= 1 || t < 0) return;
@@ -1391,7 +1404,7 @@ export default (function () {
     let ox = 0, oy = 0;
     if (shakeMag > 0.3 && !A.reduceFx && !inReplay) { ox = (Math.random() * 2 - 1) * shakeMag; oy = (Math.random() * 2 - 1) * shakeMag; shakeMag *= Math.pow(0.86, kdt); } else shakeMag = 0;
     ctx.setTransform(sc, 0, 0, sc, ox * sc, oy * sc);
-    ctx.fillStyle = K.bg; ctx.fillRect(-12, -12, ARENA + 24, ARENA + 24);
+    ctx.fillStyle = TH ? TH.bg : K.bg; ctx.fillRect(-12, -12, ARENA + 24, ARENA + 24);
     ensureSprites();
     if (snap && snap.grid) {
       ensureTerrain(); ctx.drawImage(terrainCv, 0, 0, ARENA, ARENA);   // décor statique pré-rendu (1 drawImage au lieu de ~340 tracés)
