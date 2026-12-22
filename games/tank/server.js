@@ -1,5 +1,5 @@
 // Jeu TANK COMBAT v2 — arènes à murs destructibles, power-ups, mines, collision tank-tank, FFA/équipes, mode manches.
-import { ARENA as ARENA0, TANK_R, SHELL_R, BLK, G as G0 } from '../../public/games/tank/shared.js';
+import { ARENA as ARENA0, TANK_R, SHELL_R, BLK, G as G0, DECORS } from '../../public/games/tank/shared.js';
 // Arène dimensionnée au nombre de participants : la taille des BLOCS ne change pas (les tanks gardent
 // leur taille relative), c'est le NOMBRE de blocs qui augmente. Le client reçoit `ag` et se recale.
 let G = G0, ARENA = ARENA0;
@@ -89,6 +89,7 @@ function tankConnected(solid, spawns) {                 // BFS sur l'espace libr
 
 export function createTank(room) {
   let players, shells, mines, pickups, blocks, gameState, tick, round, countdownUntil, winner, fx, mode, nteams, nParts, deaths, endTick;
+  let decorSel, decor = 0;                                          // décor : choix du game master (0 = au hasard, sinon indice + 1) ; décor de la manche (indice dans DECORS)
   let arenaStyle, ff, botCount, botDiff;   // ff = tir allié autorisé ; botCount = nb de bots IA ; botDiff = 0/1/2
   const match = creerMatch();                                       // match en N manches (games/match.js) : remplace winTarget/matchWon/matchWinner
   let lastGrid = '';                                                // dernière grille émise (delta : on n'émet que si changement)
@@ -132,7 +133,7 @@ export function createTank(room) {
   function fullReset() {
     players = makePlayers(); shells = []; mines = []; pickups = []; blocks = new Array(G * G).fill(0);
     gameState = 'lobby'; tick = 0; round = 0; winner = null; fx = []; mode = 'ffa'; nteams = 0; nParts = 0; deaths = 0; endTick = 0;
-    arenaStyle = 0; match.reinit(); ff = false; botCount = 0; botDiff = 1; barrels = []; mudSet = new Set(); seatByMid = {};
+    arenaStyle = 0; decorSel = 0; match.reinit(); ff = false; botCount = 0; botDiff = 1; barrels = []; mudSet = new Set(); seatByMid = {};
   }
 
   const connectedCount = () => players.filter(p => p.member).length;
@@ -183,6 +184,7 @@ export function createTank(room) {
     match.debutManche(players);                        // match gagné (ou cible changée) : scores remis à 0 avant cette manche
     setGridT(N); SPAWNS = spawnsFor(N);          // arène + départs dimensionnés AVANT la génération (buildArena réalloue `blocks`)
     buildArena(parts);
+    if (!decorSel) decor = (decor + 1 + Math.floor(Math.random() * (DECORS.length - 1))) % DECORS.length;   // au hasard, jamais deux fois de suite le même
     nParts = N; deaths = 0; endTick = 0; winner = null; fx = []; shells = []; mines = []; pickups = [];
     tick = 0;                       // remis à 0 AVANT placeAtSpawn : sinon l'invuln se calcule sur le tick (élevé) de la manche précédente -> joueurs invincibles au rematch
     parts.forEach((p, i) => {
@@ -735,7 +737,7 @@ export function createTank(room) {
     return {
       gs: gameState, count: gameState === 'countdown' ? Math.max(0, Math.ceil((countdownUntil - tick) / TICK_HZ)) : 0,
       tl: (gameState === 'play' && TIME_CAP - tick <= 60 * TICK_HZ) ? Math.max(0, Math.ceil((TIME_CAP - tick) / TICK_HZ)) : null,   // secondes restantes, la dernière minute seulement (comme Pong)
-      round, winner, fx, connected: connectedCount(), botCount, maxBots: maxBots(), botDiff, mode, nteams, winTarget: match.cible, match: match.etat(players), gen: arenaStyle, ff,
+      round, winner, fx, connected: connectedCount(), botCount, maxBots: maxBots(), botDiff, mode, nteams, winTarget: match.cible, match: match.etat(players), gen: arenaStyle, ff, dec: decor, decSel: decorSel,
       ag: G,                                                                       // côté de la grille : le client recale ARENA = ag × BLK
       grid: sendGrid ? g : undefined,
       shells: shells.map(s => {                      // p / h : présents seulement s'ils sont vrais (absent = faux, lu par vérité côté client)
@@ -807,6 +809,7 @@ export function createTank(room) {
     else if (m.t === 'bots') { if (editable()) { const mx = maxBots(); botCount = mx <= 0 ? 0 : (botCount + 1) % (mx + 1); } }
     else if (m.t === 'botdiff') { if (editable()) botDiff = (botDiff + 1) % 3; }
     else if (m.t === 'arena') { if (editable()) arenaStyle = (arenaStyle + 1) % 3; }
+    else if (m.t === 'decor') { if (editable()) { decorSel = (decorSel + 1) % (DECORS.length + 1); if (decorSel) decor = decorSel - 1; } }   // au hasard → désert → neige → ville → jungle (visible tout de suite au salon)
     else if (m.t === 'match') { if (editable()) match.changer(players); }   // cycle manche simple → premier à 2 / 3 / 5 (GM_ONLY dans hub.js)
     else if (m.t === 'wintarget') { if (editable()) match.regler(WIN_TARGETS.find(c => c > match.cible) || WIN_TARGETS[0], players); }   // alias historique (ancien bouton d'objectif : 1 → 3 → 5)
     else if (m.t === 'ff') { if (editable()) ff = !ff; }

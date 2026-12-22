@@ -3,7 +3,7 @@
 // et plaques d'acier rivetées en sprites, chars détaillés (chenilles qui défilent, tourelle, recul, flamme de
 // bouche), traçantes, explosions feu + fumée + débris, cratères et traces persistants, ambiance (vent de sable,
 // ombres de nuages, vautour), écrans titre / compte à rebours / pause thématisés, sons et musique synthétisés.
-import { ARENA as ARENA0, TANK_R, SHELL_R, BLK, G as G0 } from './shared.js';
+import { ARENA as ARENA0, TANK_R, SHELL_R, BLK, G as G0, DECORS } from './shared.js';
 import { createMusic } from '../../music.js';
 import { creerSfx } from '../../sfx.js';                       // boîte à sons partagée (bus, réverbération du désert, primitives réalistes)
 import { SONS, SALLE, NIVEAU } from './sons.js';               // recettes des bruitages de Tanks (écoutables sur /sons.html)
@@ -17,6 +17,7 @@ import { creerJournal, blocFin } from '../../finpartie.js';
 // aides visuelles partagées : enchaînements (DOUBLÉ !), arrêt sur image + éclat à l'élimination, vignette de danger, pastilles de siège, lisibilité mobile
 import { createStreaks, createCallouts, streakText, createHitStop, drawFlash, drawDanger, drawSeatChip, readable, hudK } from '../../exploits.js';
 // fin de manche : ralenti du dernier char détruit, podium au canvas (chars), caméra de duel (2 survivants / 2 camps)
+import { creerDecors } from './decors.js';                            // neige, ville, jungle (le désert est peint ici même)
 import { createRalenti } from '../../ralenti.js';
 import { drawPodium, podiumEntries } from '../../podium.js';
 import { createDuelCam } from '../../camera-duel.js';
@@ -82,6 +83,7 @@ const PU_MSG = {
 // Le sable reste SOMBRE (crépuscule) : les chars aux couleurs vives et les obus clairs doivent claquer dessus.
 const K = { ink: '#17130a', sand: '#e6cf98', gold: '#e0a92e', goldHi: '#f6de9d', goldLo: '#a87218', bg: '#14100a' };
 const SAND_LO = [48, 38, 22], SAND_HI = [100, 82, 51];
+const FICHES = creerDecors({ oval, rr, bevel, mix, rgbStr, lumiere });
 const WOOD = ['122,86,44', '158,116,64', '92,62,30'], METAL = ['120,116,106', '84,80,72', '160,156,146'];
 const WIND_X = 0.2, WIND_Y = 0.06;                        // vent d'ouest : fumées, sable et nuages dérivent vers l'est
 const MAXP = 420;                                         // plafond de particules (tous effets confondus)
@@ -162,7 +164,8 @@ export default (function () {
   let shakeMag = 0, rafId = 0, destroyed = false, resizeH = null, actx = null, lastFrame = 0;
   let music = NOMUSIC;                                  // recréé à chaque init() : dispose() au teardown est définitif pour l'instance
   const input = { left: false, right: false, fwd: false, back: false, fire: false };
-  let hud, cards, startBtn, pauseBtn, modeBtn, botsBtn, diffBtn, arenaBtn, winBtn, ffBtn, pauseFloat, lbBtn, lbPanel, lbBody, endEl;
+  let DC = FICHES.desert, decId = 'desert';            // décor de la manche (annoncé par le serveur)
+  let hud, cards, startBtn, pauseBtn, modeBtn, botsBtn, diffBtn, arenaBtn, decBtn, winBtn, ffBtn, pauseFloat, lbBtn, lbPanel, lbBody, endEl;
   let matchBtn = null, chipEl = null, bmRound = -1;     // match : bouton .gm partagé (remplace tkWin) ; chip du HUD ; manche dont la balle de match a déjà été annoncée
   // Fin de manche EN PLEIN ÉCRAN (ecran-fin.js) : `body.playing` reste posé en 'over' tant que le joueur n'a pas choisi « Accueil »
   const EF = createEcranFin({ aChange: () => { if (destroyed) return; applyPlaying(snap ? snap.gs : 'lobby'); resizeCanvas(); } });
@@ -354,6 +357,7 @@ export default (function () {
     const mk = (m.mud || []).join(',');
     if (mk !== mudKey) { mudKey = mk; mudSet = new Set(m.mud || []); }
     snap = m; teamMode = !!(m.mode && m.mode !== 'ffa');
+    { const id = DECORS[m.dec | 0] || 'desert'; if (id !== decId || document.body.getAttribute('data-tkdec') !== id) { decId = id; DC = FICHES[id]; document.body.setAttribute('data-tkdec', id); } }   // le fond de page suit (style.css)
     if (m.round !== prevRound) { prevRound = m.round; resetRound(); }   // nouvelle manche : terrain propre
     RL.push(m, performance.now());                           // tampon du ralenti : chaque état (grille déjà reconstituée ci-dessus), avant tout le reste
     const inGamePrevAvant = inGamePrev;
@@ -428,6 +432,7 @@ export default (function () {
     if (diffBtn) { diffBtn.disabled = !idle; diffBtn.textContent = '🎯 IA : ' + (DIFF_NAMES[m.botDiff] || 'Normale'); }
     modeBtn.disabled = !(idle && (total === 4 || total === 6 || total >= 8)); modeBtn.textContent = '⚔ ' + (MODE_NAME[m.mode] || m.mode); modeBtn.classList.toggle('on', teamMode);
     arenaBtn.disabled = !idle; arenaBtn.textContent = '🧱 ' + (GEN_NAMES[m.gen] || 'Arène');
+    if (decBtn) { const f = m.decSel ? FICHES[DECORS[m.decSel - 1]] : null; decBtn.disabled = !idle; decBtn.textContent = f ? f.i + ' Décor : ' + f.nom.toLowerCase() : '🎲 Décor : au hasard'; }
     if (matchBtn) matchBtn.maj(m.match, m.gs);               // bouton « 🏆 Premier à N » partagé (remplace l'ancien objectif tkWin)
     ffBtn.disabled = !(idle && teamMode); ffBtn.textContent = '🤝 Tir allié : ' + (m.ff ? 'ON' : 'OFF'); ffBtn.classList.toggle('on', !!m.ff);
   }
@@ -542,7 +547,7 @@ export default (function () {
       if (wallSnd < 2) { wallSnd++; psound(metal ? 'metal' : 'wood', cx0); }   // une chaîne de barils casse 5 murs d'un coup : 2 sons suffisent
       if (!fx) return;
       if (metal) { sparksAt(cx0, cy0, 12, 4.5, '255,210,140'); debrisAt(cx0, cy0, 8, 3, METAL, 3.5, 2); flashAt(cx0, cy0, 22, 120); LUM.ajouter(cx0, cy0, 52, '#ffd08a', 220, 0.45); }
-      else { debrisAt(cx0, cy0, 10, 2.8, WOOD, 5, 1.6); dustAt(cx0, cy0, 8, 1.4, '170,140,96', 5); }
+      else { debrisAt(cx0, cy0, 10, 2.8, DC.eclats || WOOD, 5, 1.6); dustAt(cx0, cy0, 8, 1.4, DC.poussiere || '170,140,96', 5); }
       smokeAt(cx0, cy0, 3, '120,108,90', 5, 900, 0.5);
       return;
     }
@@ -583,7 +588,7 @@ export default (function () {
       explosion(f.x, f.y, f.small ? 0.7 : 1, colSeat(f.seat), false);
       LUM.ajouter(f.x, f.y, isMine ? 90 : f.small ? 85 : 135, isMine ? '#ff7a5a' : '#ff9a48', f.small ? 550 : 850, 0.8);   // l'explosion embrase le sable alentour
       LUM.ajouter(f.x, f.y, f.small ? 36 : 56, '#fff0d0', 160, 0.7);
-      if (isMine) { dustAt(f.x, f.y, 14, 3, '150,120,80', 6); ringAt(f.x, f.y, 4, MINE_R, 360, '255,120,90', 3); }   // mine : geyser de sable
+      if (isMine) { dustAt(f.x, f.y, 14, 3, DC.poussiere || '150,120,80', 6); ringAt(f.x, f.y, 4, MINE_R, 360, '255,120,90', 3); }   // mine : geyser de sable
       else if (!f.small) wreckAt(f.x, f.y, 5000);
     }
   }
@@ -630,12 +635,12 @@ export default (function () {
   // rides de vent, grains, cailloux, touffes sèches, vieille piste, vignette, cadre. Ne dépend que de la taille.
   let groundCv = null, groundKey = '';
   function ensureGround() {
-    const key = cv.width + '|' + G + '|' + (A.contrast ? 1 : 0);
+    const key = cv.width + '|' + G + '|' + decId + '|' + (A.contrast ? 1 : 0);
     if (groundCv && key === groundKey) return;
     groundKey = key; wallsKey = '';
     if (!groundCv) groundCv = document.createElement('canvas');
     groundCv.width = cv.width; groundCv.height = cv.height;
-    const g = groundCv.getContext('2d'), W = ARENA, sc = cv.width / W, r = rng(0x7a3d + G), amp = A.contrast ? 0.45 : 1;
+    const g = groundCv.getContext('2d'), W = ARENA, sc = cv.width / W, r = rng(0x7a3d + G), amp = (A.contrast ? 0.45 : 1) * (DC.lisse || 1), LO = DC.lo || SAND_LO, HI = DC.hi || SAND_HI, cadre = DC.cadre || '224,169,46';
     // 1) dunes
     const N = 160, lo = document.createElement('canvas'); lo.width = lo.height = N;
     const lg = lo.getContext('2d'), img = lg.createImageData(N, N), d = img.data;
@@ -643,7 +648,7 @@ export default (function () {
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = (i + 0.5) / N * W, y = (j + 0.5) / N * W, h = H(x, y), sh = H(x + 3, y + 3) - h;   // pente tournée vers la lumière
       const t = Math.max(0, Math.min(1, 0.45 + (sh * 4.2 + h * 0.12) * amp + (hash2(i, j) - 0.5) * 0.05));
-      const c = mix(SAND_LO, SAND_HI, t), o = (j * N + i) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+      const c = mix(LO, HI, t), o = (j * N + i) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
     }
     lg.putImageData(img, 0, 0);
     g.imageSmoothingEnabled = true; g.drawImage(lo, 0, 0, groundCv.width, groundCv.height);
@@ -651,6 +656,7 @@ export default (function () {
     // 2) damier très discret : on lit encore la grille des blocs sur le sable
     g.fillStyle = 'rgba(0,0,0,' + (A.contrast ? 0.07 : 0.035) + ')';
     for (let gy = 0; gy < G; gy++) for (let gx = 0; gx < G; gx++) if ((gx + gy) & 1) g.fillRect(gx * BLK, gy * BLK, BLK, BLK);
+    if (DC.sol) DC.sol(g, W, G, BLK, r); else {        // détails du sol : ceux du décor, sinon le désert ci-dessous
     // 3) vieille piste : deux ornières sinueuses qui traversent le terrain
     g.lineCap = 'round';
     for (const off of [-7, 7]) { g.strokeStyle = 'rgba(28,20,10,0.13)'; g.lineWidth = 4.5; g.beginPath(); for (let s = 0; s <= 40; s++) { const x = s / 40 * W, y = W * 0.62 + Math.sin(s / 40 * 5.2 + 0.6) * W * 0.12 + off; s ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
@@ -676,12 +682,13 @@ export default (function () {
     // 7) touffes d'herbe sèche
     g.strokeStyle = 'rgba(62,58,30,0.55)'; g.lineWidth = 0.8;
     for (let k = 0; k < 14; k++) { const x = r() * W, y = r() * W; g.beginPath(); for (let j = 0; j < 8; j++) { const a = -Math.PI * 0.9 + j / 7 * Math.PI * 0.8 + (r() - 0.5) * 0.3, l = 3 + r() * 3.5; g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); } g.stroke(); }
-    // 8) vignette chaude + cadre (liseré sombre, filet d'or, équerres de carte d'état-major, graduations)
-    const vg = g.createRadialGradient(W / 2, W / 2, W * 0.32, W / 2, W / 2, W * 0.76); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,6,2,0.5)');
+    }
+    // 8) vignette + cadre (liseré sombre, filet d'or, équerres de carte d'état-major, graduations)
+    const vg = g.createRadialGradient(W / 2, W / 2, W * 0.32, W / 2, W / 2, W * 0.76); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(' + (DC.nuit || '10,6,2') + ',0.5)');
     g.fillStyle = vg; g.fillRect(0, 0, W, W);
     g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, W - 3, W - 3);
-    g.strokeStyle = 'rgba(224,169,46,' + (A.contrast ? 0.75 : 0.32) + ')'; g.lineWidth = 1; g.strokeRect(4.5, 4.5, W - 9, W - 9);
-    g.strokeStyle = 'rgba(224,169,46,' + (A.contrast ? 0.9 : 0.55) + ')'; g.lineWidth = 2; g.beginPath();
+    g.strokeStyle = 'rgba(' + cadre + ',' + (A.contrast ? 0.75 : 0.32) + ')'; g.lineWidth = 1; g.strokeRect(4.5, 4.5, W - 9, W - 9);
+    g.strokeStyle = 'rgba(' + cadre + ',' + (A.contrast ? 0.9 : 0.55) + ')'; g.lineWidth = 2; g.beginPath();
     for (const [x, y, sx, sy] of [[4, 4, 1, 1], [W - 4, 4, -1, 1], [4, W - 4, 1, -1], [W - 4, W - 4, -1, -1]]) { g.moveTo(x, y + sy * 16); g.lineTo(x, y); g.lineTo(x + sx * 16, y); }
     g.stroke();
     g.strokeStyle = 'rgba(230,207,152,0.22)'; g.lineWidth = 1; g.beginPath();
@@ -692,13 +699,13 @@ export default (function () {
   // Sprites des blocs (acier riveté ×3, caisse en bois ×4) et du baril, cuits à la résolution de l'écran.
   let blockKey = '', steelSpr = [], crateSpr = [], barrelSpr = null;
   function ensureBlocks() {
-    const sc = cv.width / ARENA, key = sc.toFixed(4) + '|' + (A.contrast ? 1 : 0);
+    const sc = cv.width / ARENA, key = sc.toFixed(4) + '|' + decId + '|' + (A.contrast ? 1 : 0);
     if (key === blockKey) return;
     blockKey = key; wallsKey = '';
     const px = Math.max(8, Math.ceil(BLK * sc));
     const mk = (arr, i) => { const c = arr[i] || (arr[i] = document.createElement('canvas')); c.width = c.height = px; const g = c.getContext('2d'); g.setTransform(px / BLK, 0, 0, px / BLK, 0, 0); return g; };
-    for (let v = 0; v < 3; v++) paintSteel(mk(steelSpr, v), v, rng(101 + v));
-    for (let v = 0; v < 4; v++) paintCrate(mk(crateSpr, v), v, rng(211 + v));
+    for (let v = 0; v < 3; v++) { const g = mk(steelSpr, v), r = rng(101 + v); if (DC.mur) DC.mur(g, BLK, v, r, A.contrast); else paintSteel(g, v, r); if (DC.surMur) DC.surMur(g, BLK, v, r); }
+    for (let v = 0; v < 4; v++) { const g = mk(crateSpr, v), r = rng(211 + v); if (DC.caisse) DC.caisse(g, BLK, v, r, A.contrast); else paintCrate(g, v, r); if (DC.surCaisse) DC.surCaisse(g, BLK, v, r); }
     if (!barrelSpr) barrelSpr = document.createElement('canvas');
     const bp = Math.max(8, Math.ceil(30 * sc)); barrelSpr.width = barrelSpr.height = bp;
     const bg = barrelSpr.getContext('2d'); bg.setTransform(bp / 30, 0, 0, bp / 30, 0, 0); paintBarrel(bg);
@@ -795,6 +802,7 @@ export default (function () {
     // boue : flaque sombre qui couvre la case (c'est la case qui ralentit : ses bords doivent se lire), reflets mouillés
     for (const i2 of (snap.mud || [])) {
       const gx = i2 % G, gy = (i2 / G) | 0, x = gx * BLK, y = gy * BLK, r = rng(i2 * 7919 + 13);
+      if (DC.boue) DC.boue(g, x, y, BLK, r); else {
       g.fillStyle = 'rgba(34,22,8,0.58)'; g.beginPath(); rr(g, x + 2, y + 2, BLK - 4, BLK - 4, 10); g.fill();
       g.fillStyle = 'rgba(24,15,5,0.5)'; g.beginPath(); for (let k = 0; k < 5; k++) { const bx = x + 9 + r() * 22, by = y + 9 + r() * 22, br = 5 + r() * 5; g.moveTo(bx + br, by); g.arc(bx, by, br, 0, 6.283); } g.fill();
       for (let k = 0; k < 2; k++) {                     // flaques d'eau : surface + reflet du ciel en haut à gauche
@@ -803,6 +811,7 @@ export default (function () {
         g.strokeStyle = 'rgba(255,232,196,0.22)'; g.lineWidth = 0.9; g.beginPath(); g.arc(px - prx * 0.2, py - pry * 0.1, Math.min(prx, pry) * 0.8, Math.PI * 1.1, Math.PI * 1.6); g.stroke();
       }
       g.strokeStyle = 'rgba(120,92,52,0.35)'; g.lineWidth = 1.2; g.beginPath(); rr(g, x + 2.5, y + 2.5, BLK - 5, BLK - 5, 10); g.stroke();   // bourrelet de boue sèche
+      }
       if (A.contrast) { g.setLineDash([4, 3]); g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.2; g.strokeRect(x + 2.5, y + 2.5, BLK - 5, BLK - 5); g.setLineDash([]); }
     }
     // cratères : suie radiale, cuvette creusée (explosions), éclats de bois ou de tôle
@@ -817,12 +826,12 @@ export default (function () {
         g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.arc(s.x, s.y, R0 * 0.34, 0, 6.283); g.fill();
         g.strokeStyle = 'rgba(210,180,130,0.2)'; g.lineWidth = 1.2; g.beginPath(); g.arc(s.x, s.y, R0 * 0.36, -Math.PI * 0.1, Math.PI * 0.6); g.stroke();   // bord intérieur éclairé (côté opposé à la lumière)
       }
-      const cols = s.kind === 'metal' ? ['#77746c', '#4e4b45'] : s.kind === 'wall' ? ['#6b4a26', '#8a6436', '#3e2a14'] : ['#2a2622', '#4a443d'];
+      const cols = s.kind === 'metal' ? ['#77746c', '#4e4b45'] : s.kind === 'wall' ? (DC.eclats ? DC.eclats.map(q => 'rgb(' + q + ')') : ['#6b4a26', '#8a6436', '#3e2a14']) : ['#2a2622', '#4a443d'];
       for (let k = 0; k < 7; k++) { g.fillStyle = cols[k % cols.length]; const a = r() * 6.283, dd = r() * R0 * 0.9; g.fillRect(s.x + Math.cos(a) * dd, s.y + Math.sin(a) * dd, 1.2 + r() * 2.4, 1 + r() * 1.4); }
     }
     // ombres portées des blocs (union d'un seul tracé : pas de double assombrissement), pénombre puis ombre franche
     for (const [dx, dy, al] of [[6, 8, 0.16], [3.5, 4.5, 0.36]]) {
-      g.fillStyle = 'rgba(14,8,2,' + al + ')'; g.beginPath();
+      g.fillStyle = 'rgba(' + (DC.ombre || '14,8,2') + ',' + al + ')'; g.beginPath();
       for (let i = 0; i < grid.length; i++) { const ch = grid.charCodeAt(i); if (ch !== 49 && ch !== 50) continue; const gx = i % G, gy = (i / G) | 0; g.rect(gx * BLK + dx, gy * BLK + dy, BLK, BLK); }
       g.fill();
     }
@@ -970,8 +979,8 @@ export default (function () {
     if (Math.hypot(t.x - tr.mx, t.y - tr.my) > 3.4) { addPrint(t.x, t.y, ca, sa, boue, now); tr.mx = t.x; tr.my = t.y; }
     if (Math.random() < (boue ? 0.6 : 0.28) * kdt) {    // poussière (ou boue projetée) à l'arrière des chenilles
       const s = Math.random() < 0.5 ? -1 : 1, bx = t.x - ca * TANK_R * (fwd >= 0 ? 1 : -1) - sa * s * w, by = t.y - sa * TANK_R * (fwd >= 0 ? 1 : -1) + ca * s * w;
-      addP('dust', 0, bx, by, (Math.random() - 0.5) * 0.5 - ca * fwd * 0.2, (Math.random() - 0.5) * 0.5 - sa * fwd * 0.2, 380 + Math.random() * 260, 2.5 + Math.random() * 2.5, 5, boue ? '70,50,24' : '184,158,110', boue ? 0.55 : 0.4);
-      if (boue && Math.random() < 0.5) { const q = addP('debris', 0, bx, by, (Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.6, 420, 1, 0, '44,30,12', 1, 0.88); q.w = 1.6; q.h = 1.3; }   // mottes de boue
+      addP('dust', 0, bx, by, (Math.random() - 0.5) * 0.5 - ca * fwd * 0.2, (Math.random() - 0.5) * 0.5 - sa * fwd * 0.2, 380 + Math.random() * 260, 2.5 + Math.random() * 2.5, 5, boue ? (DC.motte || '70,50,24') : (DC.poussiere || '184,158,110'), boue ? 0.55 : 0.4);
+      if (boue && Math.random() < 0.5) { const q = addP('debris', 0, bx, by, (Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.6, 420, 1, 0, DC.motte || '44,30,12', 1, 0.88); q.w = 1.6; q.h = 1.3; }   // mottes de boue
     }
     return tr;
   }
@@ -1000,7 +1009,7 @@ export default (function () {
         const q = pr.q; for (let j = 0; j < 16; j += 8) { ctx.moveTo(q[j], q[j + 1]); ctx.lineTo(q[j + 2], q[j + 3]); ctx.lineTo(q[j + 4], q[j + 5]); ctx.lineTo(q[j + 6], q[j + 7]); ctx.closePath(); }
       }
       if (!any) continue;
-      ctx.fillStyle = m ? 'rgba(14,8,2,' + [0.4, 0.26, 0.12][b] + ')' : 'rgba(22,15,6,' + [0.26, 0.16, 0.07][b] + ')'; ctx.fill();
+      ctx.fillStyle = 'rgba(' + (DC.trace || (m ? '14,8,2' : '22,15,6')) + ',' + (m ? [0.4, 0.26, 0.12] : DC.trace ? [0.34, 0.2, 0.09] : [0.26, 0.16, 0.07])[b] + ')'; ctx.fill();
     }
     ctx.restore();
   }
@@ -1050,6 +1059,7 @@ export default (function () {
     ctx.save();
     ctx.globalAlpha = 0.16;                           // deux nuages passent : leur ombre glisse sur le sable et les blocs
     for (let k = 0; k < 2; k++) { const span = W + 420, x = ((now / 1000 * (7 + k * 3) + k * 520) % span) - 360, y = W * (0.18 + 0.5 * k) + Math.sin(now / 9000 + k * 2) * 30; ctx.drawImage(cl, x, y - 100, 340, 212); }
+    if (DC.ambiance) { ctx.restore(); DC.ambiance(ctx, now, W); return; }   // neige qui tombe, hélicoptère, perroquet… à la place du vautour et du sable
     const va = now / 7000, vx = W * 0.5 + Math.cos(va) * W * 0.34, vy = W * 0.46 + Math.sin(va) * W * 0.26;   // vautour qui plane en cercle
     ctx.globalAlpha = 1; ctx.translate(vx, vy); ctx.rotate(va + Math.PI / 2); const fl = 1 + 0.12 * Math.sin(now / 420);
     ctx.fillStyle = 'rgba(10,6,2,0.16)'; ctx.beginPath(); ctx.moveTo(4, 0); ctx.quadraticCurveTo(0, -3, -2, -12 * fl); ctx.quadraticCurveTo(-3, -5, -6, -1); ctx.lineTo(-9, 0); ctx.lineTo(-6, 1); ctx.quadraticCurveTo(-3, 5, -2, 12 * fl); ctx.quadraticCurveTo(0, 3, 4, 0); ctx.fill();
@@ -1062,6 +1072,7 @@ export default (function () {
   // Brume de chaleur : 7 filets clairs qui ondulent en montant sur l'arène, chacun sur son cycle (naissent, dérivent, s'effacent).
   // 7 tracés de 7 points par image, aucune allocation ; atténuée avec le contraste renforcé (ne doit jamais gêner la lecture des pièces).
   function drawHaze(now) {
+    if (DC.sol) return;                                // la chaleur ne fait trembler l'air que dans le désert
     const W = ARENA, amp = A.contrast ? 0.5 : 1;
     ctx.save(); ctx.strokeStyle = 'rgb(255,238,205)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (let k = 0; k < 7; k++) {
@@ -1210,7 +1221,7 @@ export default (function () {
     ctx.restore();
     const fs = readable(14, cv, ARENA);                 // ≥ 9 px CSS même sur un petit écran
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold ' + fs + 'px system-ui,sans-serif'; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, fs * 0.28); ctx.strokeStyle = 'rgba(23,19,10,0.85)'; ctx.fillStyle = K.sand;
-    wrapText(ctx, n > 0 ? 'Chargement des canons…' : 'Feu à volonté !', c, cy + 100, ARENA * 0.92, fs * 1.2, true);
+    wrapText(ctx, n > 0 ? DC.i + ' ' + DC.nom + ' — chargement des canons…' : 'Feu à volonté !', c, cy + 100, ARENA * 0.92, fs * 1.2, true);
     ctx.restore();
   }
   // jauge du joueur local, en bas : obus disponibles (2 douilles) + bonus actifs (pictogramme + temps restant)
@@ -1322,7 +1333,7 @@ export default (function () {
     let ox = 0, oy = 0;
     if (!rp && shakeMag > 0.3 && fx) { ox = (Math.random() * 2 - 1) * shakeMag; oy = (Math.random() * 2 - 1) * shakeMag; shakeMag *= Math.pow(0.86, kdt); } else shakeMag = 0;
     ctx.setTransform(sc, 0, 0, sc, ox * sc, oy * sc);
-    ctx.fillStyle = K.bg; ctx.fillRect(-20, -20, ARENA + 40, ARENA + 40);
+    ctx.fillStyle = DC.fond; ctx.fillRect(-20, -20, ARENA + 40, ARENA + 40);
     ensureGround();
     const tv = snap ? (rp ? lerpTanks(rf.a, rf.b, rf.u) : viewTanks(now)) : null;
     let dusk;                                          // temps de manche OU duel final ; figé pendant le rejeu (l'état du duel ne se rejoue pas)
@@ -1617,11 +1628,11 @@ export default (function () {
     initGameMsg(wrap && wrap.classList.contains('canvas-wrap') ? wrap : null);
     hud.innerHTML = '';             // module réutilisé : repartir d'un HUD vide (sinon les cartes P1.. se cumulent à chaque retour)
     cards = Array.from({ length: MAX_SEATS }, (_, i) => i).map(i => { const el = document.createElement('div'); el.className = 'pc hidden'; el.innerHTML = `<div class="dot"></div><div class="inf"><div class="pn">P${i + 1}</div><div class="lv"></div></div>`; hud.appendChild(el); return el; });
-    startBtn = $('tkStart'); pauseBtn = $('tkPause'); modeBtn = $('tkMode'); botsBtn = $('tkBots'); arenaBtn = $('tkArena'); winBtn = $('tkWin'); ffBtn = $('tkFf'); pauseFloat = $('tkPauseFloat');
+    startBtn = $('tkStart'); pauseBtn = $('tkPause'); modeBtn = $('tkMode'); botsBtn = $('tkBots'); arenaBtn = $('tkArena'); decBtn = $('tkDecor'); winBtn = $('tkWin'); ffBtn = $('tkFf'); pauseFloat = $('tkPauseFloat');
     lbBtn = $('tkLbBtn'); lbPanel = $('tkLbPanel'); lbBody = $('tkLbBody');
     startBtn.onclick = () => { unlockAudio(); if (RL.active(performance.now())) { RL.skip(); return; } send({ t: 'start' }); };   // pendant le rejeu : passe le rejeu, ne relance pas
     pauseBtn.onclick = () => send({ t: 'pause' }); pauseFloat.onclick = () => send({ t: 'pause' });
-    modeBtn.onclick = () => send({ t: 'mode' }); arenaBtn.onclick = () => send({ t: 'arena' }); ffBtn.onclick = () => send({ t: 'ff' });
+    modeBtn.onclick = () => send({ t: 'mode' }); arenaBtn.onclick = () => send({ t: 'arena' }); if (decBtn) decBtn.onclick = () => send({ t: 'decor' }); ffBtn.onclick = () => send({ t: 'ff' });
     if (botsBtn) botsBtn.onclick = () => send({ t: 'bots' });
     if (winBtn) { winBtn.style.display = 'none'; winBtn.disabled = true; }   // l'ancien bouton d'objectif cède la place au bouton de match partagé (pas de doublon)
     matchBtn = boutonMatch(root.querySelector('.bar'), send);

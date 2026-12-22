@@ -1052,6 +1052,34 @@ body.game-tank:not(.flat)::before{ background:
   radial-gradient(110vw 12vh at 50% 61%, rgba(255,206,130,.22), transparent 70%),
   radial-gradient(26vmin 26vmin at 72% 26%, rgba(255,236,190,.55), rgba(255,200,120,.16) 45%, transparent 70%),
   linear-gradient(180deg, #3a2a16 0%, #6a4a24 48%, #8a6230 70%, #5a3e1c 100%); }
+/* Tanks, décors de la manche (22/12) : data-tkdec est posé par le client ; le désert garde le fond ci-dessus */
+body.game-tank[data-tkdec=neige]:not(.flat)::before{ background:
+  radial-gradient(rgba(255,255,255,.5) 1px, transparent 1.7px) 0 0 / 83px 71px, radial-gradient(rgba(255,255,255,.34) 1.3px, transparent 2px) 31px 22px / 127px 109px,
+  radial-gradient(90vw 20vh at 22% 100%, #a9c0d6 0%, #8aa5c0 55%, transparent 56%),
+  radial-gradient(80vw 24vh at 84% 100%, #b9cee1 0%, #97b1ca 55%, transparent 56%),
+  radial-gradient(120vw 34vh at 50% 108%, #cddcea 0%, #a6bdd3 50%, transparent 51%),
+  radial-gradient(34vw 26vh at 14% 74%, #4b6582 0 60%, transparent 61%), radial-gradient(40vw 34vh at 80% 76%, #56718f 0 60%, transparent 61%),
+  radial-gradient(26vmin 26vmin at 72% 22%, rgba(235,246,255,.6), rgba(170,205,240,.16) 45%, transparent 70%),
+  linear-gradient(180deg, #0f1a2b 0%, #24405f 46%, #5b7c9c 72%, #7f9cb8 100%); }
+body.game-tank[data-tkdec=ville]:not(.flat)::before{ background:
+  linear-gradient(90deg, transparent 0 3%, #12141d 3% 10%, transparent 10% 15%, #161926 15% 22%, transparent 22% 70%, #12141d 70% 78%, transparent 78% 84%, #171a27 84% 93%, transparent 93%) 0 100% / 100% 66% no-repeat,
+  linear-gradient(180deg, #07080e 0%, #141629 60%, #332850 100%) 0 0 / 100% 58% no-repeat,
+  radial-gradient(rgba(255,214,130,.5) 1.3px, transparent 1.8px) 0 100% / 15px 21px,
+  radial-gradient(rgba(150,200,255,.35) 1.3px, transparent 1.8px) 6px 100% / 45px 42px,
+  linear-gradient(90deg, #0f1119 0 8%, #161926 8% 19%, #0d0f16 19% 31%, #141723 31% 44%, #0f1119 44% 60%, #171a27 60% 72%, #0d0f16 72% 86%, #141723 86%); }
+body.game-tank[data-tkdec=jungle]:not(.flat)::before{ background:
+  radial-gradient(90vw 22vh at 20% 102%, #1d3412 0%, #15280d 55%, transparent 56%),
+  radial-gradient(80vw 28vh at 86% 102%, #274518 0%, #1b3410 55%, transparent 56%),
+  radial-gradient(30vw 26vh at 4% 0%, #14270c 0 58%, transparent 60%), radial-gradient(34vw 22vh at 34% -4%, #1a3110 0 58%, transparent 60%), radial-gradient(36vw 24vh at 70% -5%, #14270c 0 58%, transparent 60%), radial-gradient(28vw 30vh at 99% 0%, #1b3411 0 58%, transparent 60%),
+  linear-gradient(100deg, transparent 30%, rgba(255,246,180,.1) 34% 38%, transparent 42% 52%, rgba(255,246,180,.08) 56% 61%, transparent 66%),
+  radial-gradient(70vw 50vh at 50% 58%, rgba(176,206,110,.32), transparent 72%),
+  linear-gradient(180deg, #16290d 0%, #35531f 45%, #547232 70%, #1d3412 100%); }
+body.game-tank[data-tkdec=neige]::after{ filter:hue-rotate(168deg) saturate(.45) brightness(1.25); }
+body.game-tank[data-tkdec=ville]::after{ filter:saturate(.35) brightness(.75); }
+body.game-tank[data-tkdec=jungle]::after{ filter:hue-rotate(38deg) saturate(.8) brightness(.8); }
+body.playing.dock.game-tank[data-tkdec=neige] .stage{ --amb:#111b28; }
+body.playing.dock.game-tank[data-tkdec=ville] .stage{ --amb:#0d0e14; }
+body.playing.dock.game-tank[data-tkdec=jungle] .stage{ --amb:#0e160a; }
 body.game-tank:not(.flat)::after{ content:''; position:fixed; top:0; right:0; bottom:0; left:0; z-index:-1; pointer-events:none;
   background:
     repeating-linear-gradient(135deg, #e0a92e 0 10px, #1a140a 10px 20px) 0 0 / 100% 9px no-repeat,
