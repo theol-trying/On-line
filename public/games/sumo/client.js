@@ -15,6 +15,7 @@ import { creerJournal, blocFin } from '../../finpartie.js';     // courbe du com
 import { createRalenti } from '../../ralenti.js';               // ralenti du dernier coup (sortie décisive) rejoué à la fin de manche
 import { drawPodium, podiumEntries } from '../../podium.js';       // podium canvas de fin de manche (lutteurs dessinés par le jeu)
 import { createDuelCam } from '../../camera-duel.js';              // caméra de duel : zoom doux sur les deux derniers lutteurs
+import { creerSalle, creerArbitre, creerSable } from './salle.js';   // public assis, gyōji, sable qui garde les traces
 import { createStreaks, streakText, createCallouts, createHitStop, drawFlash, drawDanger, drawSeatChip, readable, hudK } from '../../exploits.js';   // aides visuelles partagées (séries, arrêt sur image, vignette, pastilles)
 import { createEcranFin } from '../../ecran-fin.js';                // fin de manche en plein écran + boutons « Relancer » / « Accueil »
 import { boutonMatch, texteMatch, balleDeMatch, titreFin, pastillesTexte } from '../../match.js';   // match en N manches (bouton GM, chip, balle de match, titre de fin, pastilles)
@@ -105,6 +106,14 @@ export default (function () {
   const lastHit = {};                                   // anti-mitraillage des « don » : un contact tenu émet un choc par tick
   // éclairage, crépuscule, journal de manche (écran de fin) — tout est côté client, rien de plus sur le réseau
   const LUM = creerLumieres(24), J = creerJournal({ pas: 500 });
+  const PUBLIC = creerSalle({ rng, oval }), GYOJI = creerArbitre({ oval }), SABLE = creerSable();
+  let TR = 36, VK = 0.89, cssW = 600, campsKey = '', camps = [], chocT = 0;   // salle : bande gagnée autour de [0, AR]² en reculant la vue de VK
+  const versCadre = v => (v + TR) * VK;                 // repère arène → repère du cadre (textes et caméra, hors du recul)
+  function cadrer() { TR = AR * (cssW < 520 ? 0.03 : 0.06); VK = AR / (AR + 2 * TR); }
+  function lireCamps() {                                // à qui vont les éventails : les lutteurs de la manche, ou les équipes
+    const vus = {}, l = []; if (snap) snap.players.forEach(p => { if (p.playing && !vus['e' + p.team]) { vus['e' + p.team] = 1; l.push({ id: p.team, col: colSeat(p.seat) }); } });
+    const k = l.map(e => e.id + e.col).join(); if (k !== campsKey) { campsKey = k; camps = l; }
+  }
   let duskV = 0, sdT0 = 0, jRound = -1, jLast = -1e9;
   let edge = {}, outChain = {}, hitAt = {};            // par siège : passage au bord, sorties en série, dernier contact subi
   // musique recréée à chaque init() : dispose() (teardown) est définitif pour l'instance ; NOMUSIC évite tout accès à null entre deux jeux
@@ -139,7 +148,7 @@ export default (function () {
   function resizeCanvas() {
     const dpr = window.devicePixelRatio || 1;
     const size = arenaSize({ max: 760 });
-    cv.style.width = size + 'px'; cv.style.height = size + 'px';
+    cv.style.width = size + 'px'; cv.style.height = size + 'px'; cssW = size;
     cv.width = Math.round(size * dpr); cv.height = Math.round(size * dpr);
     layoutEnd();
   }
@@ -251,7 +260,7 @@ export default (function () {
   function onState(m) {
     if (m.ar && m.ar !== AR) AR = m.ar;                  // arène redimensionnée (nombre de lutteurs) : tout le rendu lit AR
     if (m.ring0 && m.ring0 !== RING_0) RING_0 = m.ring0;
-    snap = m; teamMode = !!(m.mode && m.mode !== 'ffa');
+    snap = m; teamMode = !!(m.mode && m.mode !== 'ffa'); cadrer(); lireCamps();
     const inGame = EF.suivre(m.gs);                      // plein écran en jeu ET à la fin de manche (jusqu'au choix « ⌂ Accueil »)
     if (inGame !== inGamePrev) { inGamePrev = inGame; document.body.classList.toggle('playing', inGame); resizeCanvas(); }
     document.body.classList.toggle('paused', m.gs === 'paused');
@@ -267,16 +276,17 @@ export default (function () {
     if (prevGs !== 'over' && m.gs === 'over') {
       finJournal(m);
       if (!A.reduceFx && RL.start(performance.now())) pendingEnd = m;   // ralenti du dernier coup : carte de fin, jingle et podium attendent sa fin
-      else { sound('win'); music.sting('win'); }
+      else { sound('win'); music.sting('win'); acclamer(m, performance.now()); }
     }
     if (m.gs === 'lobby') bmRound = -1;
+    if (m.gs !== prevGs && (m.gs === 'countdown' || m.gs === 'lobby')) { SABLE.pret(AR); SABLE.balayer(RING_0, platHalf() - Math.max(14, AR * 0.028) - 11); PUBLIC.calme(); GYOJI.remise(); if (m.gs === 'countdown') GYOJI.geste('garde', performance.now(), 1e9); }   // sable balayé, salle calmée
     if (m.gs === 'countdown' && bmRound !== m.round) {   // « BALLE DE MATCH pour … ! » : une seule fois par manche, au décompte
       bmRound = m.round;
       const bm = balleDeMatch(m.match, nomEquipe);
       if (bm) { music.sting('alert'); msgGlobal('🏆', bm, { color: K.gold }); CALL.push('BALLE DE MATCH !', K.gold, performance.now()); }
     }
     if (m.gs === 'countdown' && m.count > 0 && m.count !== lastCount) { music.sting('count'); sound('count'); }   // décompte 3·2·1 au taiko
-    if (prevGs === 'countdown' && m.gs === 'play') { music.sting('go'); sound('go'); goT0 = performance.now(); }   // goT0 : pastilles de siège visibles 2 s après le coup d'envoi
+    if (prevGs === 'countdown' && m.gs === 'play') { music.sting('go'); sound('go'); goT0 = chocT = performance.now(); GYOJI.geste('leve', goT0, 900); }   // goT0 : pastilles de siège visibles 2 s après le coup d'envoi
     lastCount = m.count;
     if (m.sd && !prevSd) { announceShrink(); sdT0 = performance.now(); }   // filet si l'événement 'shrink' s'est perdu (arrivée en cours de manche) ; départ du crépuscule
     prevSd = !!m.sd;
@@ -384,7 +394,9 @@ export default (function () {
       hitAt[f.a] = hitAt[f.b] = now;                     // journal : « poussé » juste avant un sauvetage au bord
       if (lastHit[key] && now - lastHit[key] < 140 && fo < 0.6) return;   // contact tenu : un « don » par poussée, pas trente
       lastHit[key] = now;
-      psound('hit', f.x, fo);
+      psound('hit', f.x, fo); chocT = now;
+      { const bord = Math.hypot(f.x - AR / 2, f.y - AR / 2) > ((snap && snap.ring) || RING_0) * 0.72; if (fo > 0.55 || (bord && fo > 0.25)) PUBLIC.frisson(f.x, f.y, now); if (bord && fo > 0.2) GYOJI.dire('Nokotta !', now); }
+      SABLE.impact(f.x, f.y, 9 + 20 * fo);
       if (A.reduceFx) return;
       const mine = f.a === mySeat || f.b === mySeat;
       if (fo > 0.35) shakeMag = Math.max(shakeMag, (mine ? 4 : 2) + 7 * fo);
@@ -399,6 +411,8 @@ export default (function () {
     if (f.type === 'out') {
       psound('out', f.x); music.sting('kill'); momentSortie(f, now);
       const p = snap && snap.players[f.seat];
+      SABLE.impact(f.x, f.y, 34); PUBLIC.frisson(f.x, f.y, now);
+      { const q = snap && f.by >= 0 && f.by !== f.seat ? snap.players[f.by] : null; if (q) { PUBLIC.bravo(q.team, now); GYOJI.geste('designe', now, 1300, q.x, q.y); } }
       if (f.by != null && f.by >= 0 && f.by !== f.seat) {   // séries : plusieurs sorties du même lutteur en 5 s (pas de « série » sur un coéquipier)
         const pb = snap && snap.players[f.by];
         if (!(teamMode && p && pb && pb.team === p.team)) {
@@ -441,7 +455,7 @@ export default (function () {
       return;
     }
     if (f.type === 'shock') {                              // repousse tout le monde alentour : message global
-      psound('shock', f.x); msgGlobal(SHOCK_MSG.i, SHOCK_MSG.t, { color: PU.shock.c });
+      psound('shock', f.x); PUBLIC.frisson(f.x, f.y, now); SABLE.impact(f.x, f.y, 60); msgGlobal(SHOCK_MSG.i, SHOCK_MSG.t, { color: PU.shock.c });
       if (A.reduceFx) return;
       shakeMag = Math.max(shakeMag, 9);
       waves.push({ x: f.x, y: f.y, r0: 10, r1: 180, born: now, life: 560, col: '241,230,208', lw: 8 });    // r1 = SHOCK_R du serveur
@@ -485,16 +499,16 @@ export default (function () {
   let decorCv = null, decorKey = '';
   const platHalf = () => Math.min(AR / 2 - AR * 0.035, RING_0 * 1.2);
   function ensureDecor() {
-    const key = cv.width + '|' + AR + '|' + RING_0 + '|' + (A.contrast ? 1 : 0);
+    const key = cv.width + '|' + AR + '|' + TR + '|' + RING_0 + '|' + (A.contrast ? 1 : 0) + '|' + campsKey;
     if (decorCv && key === decorKey) return;
     decorKey = key;
     if (!decorCv) decorCv = document.createElement('canvas');
     decorCv.width = cv.width; decorCv.height = cv.height;
     const g = decorCv.getContext('2d'), W = AR, c = W / 2, R0 = RING_0, hp = platHalf(), slope = Math.max(14, W * 0.028), top = hp - slope;
     const rnd = rng(0x5a17 + Math.round(W));
-    g.setTransform(cv.width / W, 0, 0, cv.width / W, 0, 0);
+    const L = W + 2 * TR, kp = cv.width / L; g.setTransform(kp, 0, 0, kp, TR * kp, TR * kp);
     // 1) plancher de bois laqué : planches, joints, veinage, reflet
-    g.fillStyle = K.wood; g.fillRect(0, 0, W, W);
+    g.fillStyle = K.wood; g.fillRect(-TR, -TR, L, L);
     const ph = W / 15;
     for (let y = 0, row = 0; y < W; y += ph, row++) {
       let x = -rnd() * W * 0.3;
@@ -511,6 +525,8 @@ export default (function () {
     }
     const lg = g.createLinearGradient(0, 0, W, W); lg.addColorStop(0, 'rgba(255,190,120,0.07)'); lg.addColorStop(0.5, 'rgba(255,190,120,0)'); lg.addColorStop(1, 'rgba(255,150,80,0.05)');
     g.fillStyle = lg; g.fillRect(0, 0, W, W);
+    // la salle, posée sur le plancher : box de tapis rouge, coussins, juges
+    PUBLIC.construire({ AR, TR, hp, px: kp, petit: cssW < 520, camps }); PUBLIC.decor(g);
     // 2) plate-forme surélevée : ombre portée, 4 talus éclairés du haut-gauche
     g.save(); g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 18; g.shadowOffsetX = 5; g.shadowOffsetY = 8;
     g.fillStyle = '#8c6a3e'; g.fillRect(c - hp, c - hp, hp * 2, hp * 2); g.restore();
@@ -546,11 +562,12 @@ export default (function () {
     g.lineWidth = 8; g.strokeStyle = '#6d5530'; g.strokeRect(c - kq, c - kq, kq * 2, kq * 2);
     g.lineWidth = 6.5; g.strokeStyle = K.straw; g.setLineDash([24, 3]); g.strokeRect(c - kq, c - kq, kq * 2, kq * 2); g.setLineDash([]);
     g.lineWidth = 1.6; g.strokeStyle = 'rgba(255,245,200,0.5)'; g.strokeRect(c - kq - 1.2, c - kq - 1.2, kq * 2 + 2.4, kq * 2 + 2.4);
+    PUBLIC.accessoires(g, top);
     // 6) vignette chaude + cadre (avant-toit laqué, filet d'or)
     const vg = g.createRadialGradient(c, c, W * 0.3, c, c, W * 0.75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(8,4,2,0.55)');
-    g.fillStyle = vg; g.fillRect(0, 0, W, W);
-    g.strokeStyle = 'rgba(224,178,60,' + (A.contrast ? 0.7 : 0.35) + ')'; g.lineWidth = 1.5; g.strokeRect(5, 5, W - 10, W - 10);
-    g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, W - 4);
+    g.fillStyle = vg; g.fillRect(-TR, -TR, L, L);
+    g.strokeStyle = 'rgba(224,178,60,' + (A.contrast ? 0.7 : 0.35) + ')'; g.lineWidth = 1.5; g.strokeRect(5 - TR, 5 - TR, L - 10, L - 10);
+    g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 4; g.strokeRect(2 - TR, 2 - TR, L - 4, L - 4);
   }
 
   // ───────────────────────── cercle de paille (tawara) au rayon ACTUEL ─────────────────────────
@@ -630,7 +647,7 @@ export default (function () {
     ctx.rotate(a + (o.spin || 0));
     // mawashi : large ceinture à la couleur du siège, motif du siège par-dessus
     ctx.lineWidth = r * 0.32; ctx.strokeStyle = B.belt; ctx.beginPath(); ctx.arc(0, 0, r * 0.84, 0, Math.PI * 2); ctx.stroke();
-    const pat = seatPattern(ctx, seat, { size: Math.max(6, r * 0.5), ink: 'rgba(255,255,255,0.4)', res: Math.round(cv.width / AR * 100) / 100 });   // res = px appareil par unité monde : motif net sur Retina (stable tant que la taille ne change pas)
+    const pat = seatPattern(ctx, seat, { size: Math.max(6, r * 0.5), ink: 'rgba(255,255,255,0.4)', res: Math.round(cv.width / (AR + 2 * TR) * 100) / 100 });   // res = px appareil par unité monde : motif net sur Retina (stable tant que la taille ne change pas)
     if (pat) { ctx.strokeStyle = pat; ctx.stroke(); }
     ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = B.beltDk; ctx.fillRect(-r * 1.02, -r * 0.2, r * 0.3, r * 0.4);                                // nœud dans le dos
@@ -833,7 +850,12 @@ export default (function () {
   function finReplay(now) {
     const m = pendingEnd; pendingEnd = null;
     if (!m || !snap || snap.gs !== 'over') return;
-    showEndscreen(m); endShown = true; overT0 = now; sound('win'); music.sting('win');
+    showEndscreen(m); endShown = true; overT0 = now; sound('win'); music.sting('win'); acclamer(m, now);
+  }
+  function acclamer(m, now) {                            // « Shōbu-ari ! » : l'arbitre désigne le vainqueur, ses supporters exultent, les coussins volent
+    const w = winTeam(m); if (w < 0) return;
+    const q = m.players.find(p => p.playing && p.team === w && p.alive) || null; if (q) GYOJI.geste('designe', now, 1e9, q.x, q.y);
+    GYOJI.dire('Shōbu-ari !', now, true); if (!A.reduceFx) PUBLIC.victoire(w, now, cssW < 520);
   }
   // podium : lutteurs vus de dessus sur des marches de bois laqué, cordon de paille en arête ; fond de l'arène assombri (la carte DOM prend le bas du cadre)
   function drawPodiumScene(now) {
@@ -871,10 +893,12 @@ export default (function () {
     ctx.setTransform(sc, 0, 0, sc, ox * sc, oy * sc);
     const pv = rf ? replayPlayers(rf) : (snap ? viewPlayers(now) : null);
     { let nT = 0, nA = 0;                                   // caméra de duel : exactement 2 lutteurs encore en lice (sur 3 ou plus au départ)
-      if (snap && pv && (rf || snap.gs === 'play' || snap.gs === 'paused')) snap.players.forEach(q => { if (!q.playing) return; nT++; if (q.alive) { if (nA < 2) { const v = pv[q.seat] || q; CPTS[nA].x = v.x; CPTS[nA].y = v.y; } nA++; } });
+      if (snap && pv && (rf || snap.gs === 'play' || snap.gs === 'paused')) snap.players.forEach(q => { if (!q.playing) return; nT++; if (q.alive) { if (nA < 2) { const v = pv[q.seat] || q; CPTS[nA].x = versCadre(v.x); CPTS[nA].y = versCadre(v.y); } nA++; } });
       CAM.update(CPTS, AR, AR, nT >= 3 && nA === 2, A, now); }
-    ctx.save(); CAM.apply(ctx);                             // le décor est dans la caméra (sinon pièces et décor se décalent) ; le HUD, le crépuscule et les textes restent dehors
-    ensureDecor(); ctx.drawImage(decorCv, 0, 0, AR, AR);
+    ctx.save(); CAM.apply(ctx); ctx.scale(VK, VK); ctx.translate(TR, TR);   // recul : la salle tient dans la bande TR · le décor est dans la caméra (sinon pièces et décor se décalent) ; le HUD, le crépuscule et les textes restent dehors
+    ensureDecor(); ctx.drawImage(decorCv, -TR, -TR, AR + 2 * TR, AR + 2 * TR);
+    SABLE.pret(AR); SABLE.dessiner(ctx);
+    if (A.contrast) ctx.globalAlpha = 0.45; PUBLIC.public(ctx, now, A.reduceFx); ctx.globalAlpha = 1;
     const R = snap && snap.ring ? snap.ring : RING_0;
     // zone perdue par le rétrécissement : argile assombrie + fantôme du cordon d'origine
     if (R < RING_0 - 0.5) {
@@ -886,6 +910,7 @@ export default (function () {
     drawTawara(R, now);
     petK += (((snap && snap.gs === 'play' && !A.reduceFx && !A.contrast) ? 1 : 0) - petK) * Math.min(1, 0.05 * kdt); if (petK < 0.01) petK = 0;   // pétales : fondu à l'entrée / la sortie de manche
     if (petK > 0) drawPetals(now, petK);
+    if (!A.reduceFx && !A.contrast && snap && snap.gs !== 'lobby') SABLE.brume(ctx, now, R, kdt);
     if (!A.reduceFx) eclairer(now, pv, rf);
     // crépuscule : 0 tant que la paille est entière, 1 au plancher ; la mort subite l'amorce aussitôt
     let duskT = 0;
@@ -908,6 +933,11 @@ export default (function () {
         ctx.restore();
         drawPickupIcon(pk.t, pk.x, pk.y, 10 * pulse, d.c);
       });
+      // arbitre : sous les lutteurs, au bord du cercle, là où il ne gêne personne
+      { const g = []; snap.players.forEach(q => { if (q.playing && q.alive) g.push((pv && pv[q.seat]) || q); });
+        if (!rf) GYOJI.suivre(now, kdt, R, AR, platHalf() - Math.max(14, AR * 0.028) - 13, g, A.reduceFx);
+        if (!rf && snap.gs === 'play' && now - chocT > 6500) { chocT = now; GYOJI.dire('Hakkeyoi !', now); }
+        GYOJI.dessiner(ctx, now, A.reduceFx); }
       // lutteurs
       const me = mySeat >= 0 ? snap.players[mySeat] : null;
       const over = snap.gs === 'over', wt = winTeam(snap);
@@ -915,11 +945,12 @@ export default (function () {
       snap.players.forEach(p => {
         if (!p.playing || !p.alive) return;
         const v = (pv && pv[p.seat]) || p, r = p.r || PR, col = colSeat(p.seat);
+        if (!rf && snap.gs === 'play') SABLE.marquer(p.seat, v.x, v.y, r, p.dashing || Math.hypot(p.vx || 0, p.vy || 0) > 6.5);
         if (p.dashing) {                                  // charge : traînée fantôme derrière + poussière soulevée
           const vx = p.vx || Math.cos(v.a) * 8, vy = p.vy || Math.sin(v.a) * 8;
           if (!A.reduceFx) { ctx.save(); ctx.fillStyle = col; for (let k = 3; k >= 1; k--) { ctx.globalAlpha = 0.24 / k; ctx.beginPath(); ctx.arc(v.x - vx * 1.4 * k, v.y - vy * 1.4 * k, r * (1 - k * 0.08), 0, Math.PI * 2); ctx.fill(); } ctx.restore(); }
           if (!A.reduceFx && Math.random() < 0.7 * kdt) puffs.push({ x: v.x - Math.cos(v.a) * r, y: v.y - Math.sin(v.a) * r, vx: (Math.random() * 2 - 1) * 0.6 - vx * 0.05, vy: (Math.random() * 2 - 1) * 0.6 - vy * 0.05, born: now, life: 420 + Math.random() * 260, r0: 3 + Math.random() * 4, col: '214,182,130' });
-        } else if (!A.reduceFx && Math.hypot(p.vx || 0, p.vy || 0) > 3.5 && Math.random() < 0.12 * kdt) {   // suri-ashi : les pieds frottent le sable
+        } else if (!A.reduceFx && Math.hypot(p.vx || 0, p.vy || 0) > 3.5 && Math.random() < 0.22 * kdt) {   // suri-ashi : les pieds frottent le sable
           puffs.push({ x: v.x - Math.cos(v.a) * r * 0.8, y: v.y - Math.sin(v.a) * r * 0.8, vx: (Math.random() * 2 - 1) * 0.3, vy: (Math.random() * 2 - 1) * 0.3, born: now, life: 320, r0: 2 + Math.random() * 2, col: '222,196,150' });
         }
         drawRikishi(p.seat, v.x, v.y, v.a, r, { dashing: p.dashing, brace: p.brace, heavy: p.heavy, lvl: p.lvl, grip: p.grip, boost: p.boost, tired: p.tired, slip: p.slip, stun: p.stun, me: p.seat === mySeat && !over, name: p.bot ? null : p.name }, now);
@@ -927,7 +958,7 @@ export default (function () {
       });
       // pastilles numérotées de siège : toujours à partir de 7 lutteurs (les teintes ne suffisent plus), sinon au décompte et 2 s après le coup d'envoi
       if (snap.gs === 'countdown' || ((snap.gs === 'play' || snap.gs === 'paused') && (nPlay >= 7 || now - goT0 < 2000))) {
-        const cs = readable(18, cv, AR, 20);                // 20 px CSS mini : le chiffre (0,44 × taille) reste ≥ 9 px
+        const cs = readable(18, cv, AR + 2 * TR, 20);                // 20 px CSS mini : le chiffre (0,44 × taille) reste ≥ 9 px
         snap.players.forEach(p => {
           if (!p.playing || !p.alive) return;
           const v = (pv && pv[p.seat]) || p, r = p.r || PR, cy = v.y - r - (p.seat === mySeat ? 20 + cs * 0.5 : 8 + cs * 0.5);   // au-dessus de la pointe « c'est moi »
@@ -958,11 +989,11 @@ export default (function () {
     // poussière (opaque), sel rituel (pseudo-3D : hauteur z + ombre au sol), étincelles de choc, ondes
     if (!A.reduceFx && !rf) {
       ctx.save();
-      for (let i = puffs.length - 1; i >= 0; i--) { const q = puffs[i], tt = (now - q.born) / q.life; if (tt >= 1) { puffs.splice(i, 1); continue; } q.x += q.vx * kdt; q.y += q.vy * kdt; q.vx *= 0.94; q.vy *= 0.94; ctx.globalAlpha = (1 - tt) * 0.45; ctx.fillStyle = 'rgb(' + q.col + ')'; ctx.beginPath(); ctx.arc(q.x, q.y, q.r0 + tt * 7, 0, Math.PI * 2); ctx.fill(); }
+      for (let i = puffs.length - 1; i >= 0; i--) { const q = puffs[i], tt = (now - q.born) / q.life; if (tt >= 1) { puffs.splice(i, 1); continue; } q.x += q.vx * kdt; q.y += q.vy * kdt; q.vx *= 0.94; q.vy *= 0.94; SABLE.bouffee(ctx, q.x, q.y, (q.r0 + tt * 9) * 2, (1 - tt) * 0.62, q.col); }
       for (let i = salt.length - 1; i >= 0; i--) {
         const q = salt[i], tt = (now - q.born) / q.life; if (tt >= 1) { salt.splice(i, 1); continue; }
         q.x += q.vx * kdt; q.y += q.vy * kdt; q.z += q.vz * kdt; q.vz -= 0.22 * kdt;
-        if (q.z <= 0) { q.z = 0; q.vz = 0; q.vx *= 0.6; q.vy *= 0.6; }
+        if (q.z <= 0) { if (q.vz < -0.3) SABLE.sel(q.x, q.y); q.z = 0; q.vz = 0; q.vx *= 0.6; q.vy *= 0.6; }
         const al = tt > 0.7 ? (1 - tt) / 0.3 : 1;
         if (q.z > 1) { ctx.globalAlpha = 0.18 * al; ctx.fillStyle = '#3a2a18'; ctx.fillRect(q.x, q.y, 1.6, 1.6); }
         ctx.globalAlpha = al; ctx.fillStyle = '#fbf8f1'; const s = 1.3 + q.z * 0.05; ctx.fillRect(q.x - s / 2, q.y - q.z * 0.6 - s / 2, s, s);
@@ -985,6 +1016,7 @@ export default (function () {
       ctx.restore();
     } else { puffs.length = 0; salt.length = 0; sparks.length = 0; waves.length = 0; bursts.length = 0; flashes.length = 0; }
     drawTassels(now);
+    if (!rf && snap && snap.gs !== 'lobby') GYOJI.parole(ctx, now, readable(13, cv, AR + 2 * TR, 9), DISP, AR);
     ctx.restore();                                          // fin de la caméra de duel
     // étalonnage jour → crépuscule par-dessus l'arène (débord de 24 u : la secousse ne découvre pas de bord clair)
     crepuscule(ctx, -24, -24, AR + 48, AR + 48, duskV, { soleil: 'haut', force: A.contrast ? 0.45 : A.reduceFx ? 0.55 : 1 });
@@ -992,8 +1024,8 @@ export default (function () {
     // « OUT » : gros texte vermillon cerné d'encre, qui claque puis s'efface (ramené vers l'intérieur pour rester lisible)
     for (let i = rf ? -1 : outTxt.length - 1; i >= 0; i--) {
       const o = outTxt[i], t = (now - o.born) / 1300; if (t >= 1) { outTxt.splice(i, 1); continue; }
-      const dx = o.x - c, dy = o.y - c, d = Math.hypot(dx, dy) || 1, pull = Math.min(d, Math.max(0, d - (AR / 2 - 70)) + 40);
-      const x = Math.max(60, Math.min(AR - 60, o.x - dx / d * pull)), y = Math.max(40, Math.min(AR - 30, o.y - dy / d * pull));
+      const px = versCadre(o.x), py = versCadre(o.y), dx = px - c, dy = py - c, d = Math.hypot(dx, dy) || 1, pull = Math.min(d, Math.max(0, d - (AR / 2 - 70)) + 40);
+      const x = Math.max(60, Math.min(AR - 60, px - dx / d * pull)), y = Math.max(40, Math.min(AR - 30, py - dy / d * pull));
       const s = A.reduceFx ? 1 : (t < 0.12 ? 0.5 + 0.7 * t / 0.12 : t < 0.22 ? 1.2 - 0.2 * (t - 0.12) / 0.1 : 1);
       ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(-0.08); ctx.globalAlpha = t > 0.7 ? (1 - t) / 0.3 : 1;
       ctx.font = '46px ' + DISP; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
@@ -1017,7 +1049,8 @@ export default (function () {
         ctx.fillStyle = v >= 1 ? col : 'rgba(241,230,208,0.7)'; ctx.font = fnt; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
         let txt = lab + (v >= 1 ? ' · PRÊTE' : ''); if (ctx.measureText(txt).width > bw + gapx - 6) txt = lab + (v >= 1 ? ' ✓' : '');   // deux libellés voisins ne se chevauchent jamais
         const tw = ctx.measureText(txt).width, tx = Math.max(tw / 2 - c / k + 2, Math.min(c / k - tw / 2 - 2, x + bw / 2));           // reste dans le canvas
-        ctx.fillText(txt, tx, y - 3);
+        ctx.fillStyle = 'rgba(18,12,9,0.84)'; ctx.fillRect(tx - tw / 2 - 5, y - fs - 6, tw + 10, fs + 4);                              // le libellé passe devant le public
+        ctx.fillStyle = v >= 1 ? col : 'rgba(241,230,208,0.85)'; ctx.fillText(txt, tx, y - 3);
       };
       gauge(x1, me.dcd, K.verm, TOUCH ? 'CHARGE' : 'CHARGE (Espace)', me.dashing);
       gauge(x2, me.bcd, K.straw, TOUCH ? 'ANCRAGE' : 'ANCRAGE (Maj)', me.brace);
@@ -1062,7 +1095,9 @@ export default (function () {
         ctx.fillText(tot >= 2 ? (TOUCH ? '▶ Touche l\'écran pour monter sur le dohyō' : '▶ Espace / clic pour monter sur le dohyō') : 'En attente d\'un 2ᵉ lutteur… (ou ajoute un bot 🤖)', c, y0 + Math.max(26, (f1 + f2) * 0.8));
       }
     }
-    if (!rf && snap && snap.gs === 'over' && endShown && EF.enJeu('over')) drawPodiumScene(now);   // podium : après le ralenti éventuel, sous la carte DOM qui se cale en dessous
+    if (!rf && snap && snap.gs === 'over' && endShown && EF.enJeu('over')) drawPodiumScene(now);
+    if (!rf && snap && snap.gs === 'over' && !A.reduceFx) PUBLIC.coussins(ctx, now);
+      // podium : après le ralenti éventuel, sous la carte DOM qui se cale en dessous
     if (rf) RL.drawOverlay(ctx, AR, AR, now, A);             // ralenti : bandes cinéma, « ⟲ RALENTI », barre de progression (en dernier)
     if (!rf) CALL.draw(ctx, AR, AR, now, A);                 // « DOUBLÉ ! / TRIPLÉ ! / CARNAGE ! » (fondu conservé sous « réduire les effets », sans l'animation d'échelle)
   }
