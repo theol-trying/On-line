@@ -207,7 +207,7 @@ export function creerArbitre({ oval }) {
 
 /* ---------- sable du dohyō : traces de pas glissés, mottes et sel sur un calque ; poussière en suspension ---------- */
 export function creerSable() {
-  const N = 768; let cv = null, g = null, AR = 600, agit = 0;
+  const N = 768; let cv = null, g = null, AR = 600, agit = 0, usure = 0;
   const der = {}, flous = Object.create(null);
   function flou(col) {                                                                                       // bouffée douce pré-dessinée par couleur
     if (flous[col]) return flous[col]; const s = document.createElement('canvas'); s.width = s.height = 64; const q = s.getContext('2d'), r = q.createRadialGradient(32, 32, 2, 32, 32, 31);
@@ -227,7 +227,7 @@ export function creerSable() {
       const dx = x - d.x, dy = y - d.y, L = Math.hypot(dx, dy); if (L < 4) return;
       const nx = -dy / L * r * 0.45, ny = dx / L * r * 0.45; g.lineCap = 'round';
       for (const q of [-1, 1]) {
-        g.strokeStyle = force ? 'rgba(104,70,34,0.34)' : 'rgba(112,78,40,0.15)'; g.lineWidth = force ? 5 : 3.6; g.beginPath(); g.moveTo(d.x + nx * q, d.y + ny * q); g.lineTo(x + nx * q, y + ny * q); g.stroke();
+        g.strokeStyle = force ? 'rgba(104,70,34,0.27)' : 'rgba(112,78,40,0.13)'; g.lineWidth = force ? 5 : 3.6; g.beginPath(); g.moveTo(d.x + nx * q, d.y + ny * q); g.lineTo(x + nx * q, y + ny * q); g.stroke();
         g.strokeStyle = force ? 'rgba(255,238,200,0.3)' : 'rgba(255,238,200,0.13)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(d.x + nx * q * 1.34, d.y + ny * q * 1.34); g.lineTo(x + nx * q * 1.34, y + ny * q * 1.34); g.stroke();
       }
       if (force) { g.fillStyle = 'rgba(126,90,48,0.6)'; for (let k = 0; k < 2; k++) g.fillRect(x + (Math.random() - 0.5) * r * 1.8, y + (Math.random() - 0.5) * r * 1.8, 1 + Math.random() * 2, 1 + Math.random() * 1.6); agit = Math.min(1, agit + 0.02); }
@@ -235,7 +235,12 @@ export function creerSable() {
     },
     impact(x, y, r) { if (!cv) return; for (let k = 0; k < r * 1.6; k++) { const a = Math.random() * TAU, o = Math.random() * r; g.fillStyle = k % 2 ? 'rgba(112,78,40,0.4)' : 'rgba(255,240,206,0.4)'; g.fillRect(x + Math.cos(a) * o, y + Math.sin(a) * o, 1.2 + Math.random() * 1.8, 1.2 + Math.random() * 1.4); } agit = Math.min(1, agit + r / 160); },
     sel(x, y) { if (!cv) return; g.fillStyle = 'rgba(255,253,246,0.85)'; const s = 0.9 + Math.random() * 0.9; g.fillRect(x, y, s, s); },
-    dessiner(ctx) { if (cv) ctx.drawImage(cv, 0, 0, AR, AR); },
+    /* dans le cercle (rayon R), le piétinement efface peu à peu les vieilles traces : le sable ne vire jamais au brun */
+    dessiner(ctx, now, R) {
+      if (!cv) return;
+      if (now > usure) { usure = now + 600; g.save(); g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,0.045)'; g.beginPath(); g.arc(AR / 2, AR / 2, R, 0, TAU); g.fill(); g.restore(); }
+      ctx.drawImage(cv, 0, 0, AR, AR);
+    },
     bouffee(ctx, x, y, r, al, col) { ctx.globalAlpha = al; ctx.drawImage(flou(col), x - r, y - r, r * 2, r * 2); },
     /* poussière en suspension, plus dense quand ça se bouscule ; dérive lente autour du centre */
     brume(ctx, now, R, kdt) {

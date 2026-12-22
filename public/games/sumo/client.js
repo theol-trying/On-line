@@ -897,7 +897,7 @@ export default (function () {
       CAM.update(CPTS, AR, AR, nT >= 3 && nA === 2, A, now); }
     ctx.save(); CAM.apply(ctx); ctx.scale(VK, VK); ctx.translate(TR, TR);   // recul : la salle tient dans la bande TR · le décor est dans la caméra (sinon pièces et décor se décalent) ; le HUD, le crépuscule et les textes restent dehors
     ensureDecor(); ctx.drawImage(decorCv, -TR, -TR, AR + 2 * TR, AR + 2 * TR);
-    SABLE.pret(AR); SABLE.dessiner(ctx);
+    SABLE.pret(AR); SABLE.dessiner(ctx, now, (snap && snap.ring) || RING_0);
     if (A.contrast) ctx.globalAlpha = 0.45; PUBLIC.public(ctx, now, A.reduceFx); ctx.globalAlpha = 1;
     const R = snap && snap.ring ? snap.ring : RING_0;
     // zone perdue par le rétrécissement : argile assombrie + fantôme du cordon d'origine
