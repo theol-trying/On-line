@@ -469,7 +469,7 @@ body.playing.gmcle:not(.paused) #gmFloat{ right:64px; }
 /* joueur absent : bandeau au milieu du plateau, sans gêner les clics */
 #absentBox{ position:fixed; left:50%; top:34%; z-index:31; pointer-events:none; -webkit-transform:translateX(-50%); transform:translateX(-50%); width:88%; max-width:460px; box-sizing:border-box;
   padding:14px 18px; text-align:center; font-size:17px; font-weight:700; line-height:1.35; color:#fff; background:rgba(20,22,40,.93); border:1px solid rgba(255,210,58,.6); border-radius:14px; }
-#absentBox.hidden{ display:none; }
+#absentBox.hidden, body.fin #absentBox{ display:none; }   /* pas par-dessus le rejeu ni la carte de fin */
 .pc[data-abs]::after{ content:attr(data-abs); position:absolute; top:-7px; right:-5px; font-size:18px; line-height:1; }
 /* pronostics des éliminés : en bas de l'écran, ou sous la liste des joueurs en plein écran */
 #pronoBox{ position:fixed; left:12px; right:12px; bottom:12px; z-index:12; max-width:440px; margin:0 auto; box-sizing:border-box; padding:10px 12px; color:#eef0fb; font-size:13px;
