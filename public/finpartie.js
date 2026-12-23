@@ -4,7 +4,9 @@
 //   const J = creerJournal();
 //   J.debut(now)                                   au passage en 'play' (efface la manche précédente)
 //   J.echantillon(now, { [seat]: valeur, … })       à chaque état reçu ; n'enregistre qu'une fois par `pas` ms
-//   J.moment(now, seat, 'a sorti X en charge', 7)  un fait marquant, pondéré (le plus lourd = « meilleure action »)
+//   J.moment(now, seat, 'a sorti X en charge', 7)  un fait marquant, pondéré (le plus lourd = « meilleure action », rejouée à la fin par ralenti.js)
+//   J.moment(now, seat, 'a gagné sans perdre une vie', 9, true)   un constat de fin de manche : ligne « Exploit », jamais rejoué
+//   creerJournal({ ralenti: RL })                  branche le rejeu de la plus belle action
 // puis, dans l'écran de fin :
 //   endEl.innerHTML = … + blocFin(J, { titre: 'Vies au fil de la manche', couleur: seat => '#…', nom: seat => '…' })
 //
@@ -16,7 +18,7 @@ const esc = s => ('' + s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;',
 const couleurSure = c => (typeof c === 'string' && /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\))$/i.test(c)) ? c : '#cccccc';
 
 export function creerJournal(opts) {
-  const pas = (opts && opts.pas) || 1000, max = (opts && opts.max) || 900;
+  const pas = (opts && opts.pas) || 1000, max = (opts && opts.max) || 900, RL = (opts && opts.ralenti) || null;   // ralenti.js : y puise la plus belle action à rejouer
   let t0 = 0, dernier = -1e12, series = {}, moments = [], actif = false;
   return {
     debut(now) { t0 = now; dernier = -1e12; series = {}; moments = []; actif = true; },
@@ -33,9 +35,10 @@ export function creerJournal(opts) {
         s.push([t, v]);
       }
     },
-    moment(now, seat, texte, poids) {
+    moment(now, seat, texte, poids, bilan) {     // bilan : un constat de fin de manche, pas un geste → rien à rejouer
       if (!actif) return;
-      moments.push({ t: (now - t0) / 1000, seat: seat, texte: '' + texte, poids: +poids || 1 });
+      if (RL && !bilan) RL.moment(seat, texte, +poids || 1);
+      moments.push({ t: (now - t0) / 1000, seat: seat, texte: '' + texte, poids: +poids || 1, bilan: !!bilan });
       if (moments.length > 200) moments.shift();
     },
     fin() { actif = false; },
@@ -53,8 +56,8 @@ function meilleur(moments) {
 export function blocFin(journal, o) {
   o = o || {};
   const d = journal.donnees(), seats = Object.keys(d.series).filter(k => d.series[k].length >= 2);
-  const best = meilleur(d.moments);
-  if (!seats.length && !best) return '';
+  const best = meilleur(d.moments.filter(m => !m.bilan)), exploit = meilleur(d.moments.filter(m => m.bilan && (!best || m.poids >= best.poids)));   // l'action (celle qui est rejouée) ; le constat, s'il vaut autant
+  if (!seats.length && !best && !exploit) return '';
   const W = 300, H = 92, PG = 4, PB = 14, PH = 6;
   let tMax = 1, vMax = o.max || 1, vMin = 0;
   for (const k of seats) for (const p of d.series[k]) { if (p[0] > tMax) tMax = p[0]; if (!o.max && p[1] > vMax) vMax = p[1]; if (p[1] < vMin) vMin = p[1]; }
@@ -82,7 +85,8 @@ export function blocFin(journal, o) {
     '<line x1="' + PG + '" y1="' + (H - PB) + '" x2="' + (W - PG) + '" y2="' + (H - PB) + '" stroke="currentColor" stroke-width="1" opacity=".25"/>' +
     traits + repere + graduations + '</svg>' : '';
   const titre = seats.length ? '<div class="efin-titre">' + esc(o.titre || 'Au fil de la manche') + '</div>' : '';
-  const action = best ? '<div class="emoment">⭐ <span class="emoment-l">Meilleure action</span> · <b style="color:' + col(best.seat) + '">' +
-    esc(o.nom ? o.nom(best.seat) : 'P' + (best.seat + 1)) + '</b> ' + esc(best.texte) + ' <small>(à ' + Math.round(best.t) + ' s)</small></div>' : '';
+  const ligne = (m, icone, titre, quand) => m ? '<div class="emoment">' + icone + ' <span class="emoment-l">' + titre + '</span> · <b style="color:' + col(m.seat) + '">' +
+    esc(o.nom ? o.nom(m.seat) : 'P' + (m.seat + 1)) + '</b> ' + esc(m.texte) + (quand ? ' <small>(à ' + Math.round(m.t) + ' s)</small>' : '') + '</div>' : '';
+  const action = ligne(best, '⭐', 'Meilleure action', true) + ligne(exploit, '🎖', 'Exploit', false);
   return '<div class="efin">' + titre + svg + action + '</div>';
 }

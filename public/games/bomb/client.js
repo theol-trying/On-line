@@ -24,7 +24,7 @@ import { creerJournal, blocFin } from '../../finpartie.js';
 // aides visuelles partagées (vague 2) : enchaînements « DOUBLÉ ! », arrêt sur image, éclat, vignette de danger, pastilles de siège, textes lisibles
 import { createStreaks, streakText, createCallouts, createHitStop, drawFlash, drawDanger, drawSeatChip, readable } from '../../exploits.js';
 // ralenti du moment décisif (dernière élimination) puis podium dessiné au canvas (bombeurs, style Confiserie)
-import { createRalenti } from '../../ralenti.js';
+import { createRalenti, dessinerVedette } from '../../ralenti.js';
 import { drawPodium, podiumEntries } from '../../podium.js';
 // fin de manche en plein écran (ralenti + podium + carte « ↻ Relancer / ⌂ Accueil ») et match en N manches (bouton GM, chip HUD, balle de match, pastilles)
 import { createEcranFin } from '../../ecran-fin.js';
@@ -225,7 +225,7 @@ export default (function () {
   let minU = 0, touch = false;                        // taille mini d'un texte en unités d'arène (≥ 9 px CSS) ; écran tactile (pas d'indications clavier)
   let dangerK = 0, dangerSm = 0, rainK = 0;           // danger : cible / lissé ; pluie de mort subite : opacité lissée
   // ralenti + podium de fin de manche : tampon des derniers états, carte DOM de fin différée pendant le rejeu
-  const RL = createRalenti({ keepMs: 3000, windowMs: 1400, slow: 0.4 });
+  const RL = createRalenti({ keepMs: 3000, windowMs: 1400, slow: 0.4, nom: s => nomSeat(s), couleur: s => colSeat(s) });
   let pendingEnd = null, overT0 = 0, graceUntil = 0, inReplay = false, podOn = false, layoutOn = false, podKey = null, podEntries = [];
   const rvObj = {};                                   // vue du rejeu (réutilisée à chaque image : a/b du ralenti ne sont jamais modifiés)
   const POD_AN = { dir: 1, ph: 0, mt: 0, mv: false };   // bombeur du podium : de face, immobile
@@ -246,7 +246,7 @@ export default (function () {
   let PXU = 1;                                       // pixels écran par unité d'arène (netteté des avatars)
   const nomAvatar = p => (p && !p.bot && p.name) ? p.name : null;   // les bots n'ont pas d'avatar
   // ── journal de manche (écran de fin enrichi) : puissance = bombes + flammes (0 une fois éliminé)
-  const J = creerJournal();
+  const J = creerJournal({ ralenti: RL });
   let jKills = {}, jTot = {}, jLast = 0, jSd = false;
   const nomSeat = s => { const p = snap && snap.players[s]; return p ? (p.name || ('P' + (s + 1))) : 'P' + (s + 1); };
 
@@ -353,7 +353,7 @@ export default (function () {
     });
     if (ev || now - jLast >= 1000 || m.gs === 'over') { jLast = now; J.echantillon(now, jVals(m), true); }
     if (m.gs === 'over') {
-      if (jSd && m.stats && !m.stats.solo) m.players.forEach(p => { if (p.playing && p.alive) J.moment(now, p.seat, 'tient jusqu\'au bout de la mort subite', 4); });
+      if (jSd && m.stats && !m.stats.solo) m.players.forEach(p => { if (p.playing && p.alive) J.moment(now, p.seat, 'tient jusqu\'au bout de la mort subite', 4, true); });
       J.fin();
     }
   }
@@ -382,7 +382,7 @@ export default (function () {
   // 300 ms de grâce après la fin du rejeu pour qu'un appui tardif ne relance pas la manche par surprise.
   function swallow() {
     const t = performance.now();
-    if (RL.active(t)) { RL.skip(); graceUntil = t + 300; return true; }
+    if (RL.active(t)) { RL.passer(); graceUntil = t + 300; return true; }
     return t < graceUntil;
   }
 
@@ -1182,6 +1182,7 @@ export default (function () {
     }
     if (!inReplay) for (let i = poofs.length - 1; i >= 0; i--) if (!drawPoof(poofs[i], now)) poofs.splice(i, 1);   // pas d'effets rejoués pendant le ralenti
     if (!inReplay) for (let i = hitFlashes.length - 1; i >= 0; i--) { const h = hitFlashes[i], t = (now - h.born) / 240; if (t >= 1) { hitFlashes.splice(i, 1); continue; } if (t >= 0) drawFlash(ctx, h.x, h.y, CELL * 0.8, t); }   // éclat blanc d'élimination (né après l'arrêt sur image)
+    const vd = inReplay ? RL.vedette(now) : -1; if (vd >= 0) for (const e of list) if (e.p.seat === vd) dessinerVedette(ctx, e.t.x, e.t.y - 6, CELL * 0.62, now, colSeat(vd));   // plus belle action rejouée : qui la signe
     // étiquettes par-dessus tous les sprites (nom, ou « VOUS »)
     const lfs = Math.round(rd(10));                   // ≥ 9 px CSS même sur petit écran ; noms raccourcis quand le texte grossit (pas de chevauchement)
     ctx.font = 'bold ' + lfs + 'px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineJoin = 'round';

@@ -14,7 +14,7 @@ import { lumiere, creerLumieres } from '../../lumiere.js';        // lueurs sur 
 import { crepuscule, creerDuel } from '../../crepuscule.js';                 // le jardin passe du jour au crépuscule quand la manche s'achève
 import { creerJournal, blocFin } from '../../finpartie.js';
 import { createStreaks, createCallouts, streakText, createHitStop, drawFlash, drawDanger, drawSeatChip, readable, hudK } from '../../exploits.js';   // aides visuelles partagées (séries, arrêt sur image, vignette, pastilles, lisibilité)
-import { createRalenti } from '../../ralenti.js';                    // ralenti du moment décisif : derniers instantanés rejoués au ralenti à la fin de manche
+import { createRalenti, dessinerVedette } from '../../ralenti.js';                    // ralenti du moment décisif : derniers instantanés rejoués au ralenti à la fin de manche
 import { drawPodium, podiumEntries } from '../../podium.js';       // podium de fin dessiné au canvas (têtes de serpent)
 import { createEcranFin } from '../../ecran-fin.js';               // fin de manche en plein écran + boutons « Relancer » / « Accueil »
 import { boutonMatch, texteMatch, balleDeMatch, titreFin, pastillesTexte } from '../../match.js';   // match en N manches (bouton GM, chip, balle de match, titre, pastilles)
@@ -219,7 +219,7 @@ export default (function () {
   let dusk = 0, playMs = 0;
   let SC = 1, CSC = 1;                              // pixels (écran réel / CSS) par unité d'arène, mis à jour à chaque image
   // journal de manche (écran de fin) : séries, séries de pommes, festins, arrêts
-  const J = creerJournal();
+  const RL = createRalenti({ keepMs: 3000, windowMs: 1400, slow: 0.4, nom: s => nameOf(s), couleur: s => colSeat(s) }), J = creerJournal({ ralenti: RL });
   let jRound = -1, jLast = -1e12;
   const eatLast = new Float64Array(MAX_SEATS), eatRun = new Uint16Array(MAX_SEATS), eatBest = new Uint16Array(MAX_SEATS);
   const feast = new Uint16Array(MAX_SEATS), killsBy = new Uint16Array(MAX_SEATS), lenMax = new Uint16Array(MAX_SEATS);
@@ -235,7 +235,6 @@ export default (function () {
   let PRES = 1;                                     // px appareil par unité d'arène, arrondi au quart (motifs nets sur Retina, cache stable)
   let cardSig = [], cardLvSig = [], cardPn = [], cardLv = [];   // HUD : dernière chaîne écrite par carte (innerHTML seulement si elle change)
   // ralenti de fin de manche + podium canvas : le tampon reçoit chaque instantané ; la carte DOM de fin attend la fin du rejeu
-  const RL = createRalenti({ keepMs: 3000, windowMs: 1400, slow: 0.4 });
   let pendingEnd = null;                            // instantané 'over' dont la carte de fin est différée (rejeu en cours)
   let RPLY = false;                                 // vrai pendant une image dessinée depuis le rejeu
   let endGrace = -1e9;                              // instant où le rejeu s'est terminé : l'appui qui le passe ne doit pas lancer « Rejouer »
@@ -365,12 +364,12 @@ export default (function () {
     if (tot >= 2 && m.winner >= 0) {
       for (let i = 0; i < pl.length; i++) {
         const p = pl[i]; if (!p || !p.playing || p.team !== m.winner) continue;
-        if (m.rush) { if (p.place === 1) J.moment(now, i, 'arrive premier à ' + (p.score | 0) + ' pommes', 4.5); }
-        else if (p.alive) J.moment(now, i, teamMode ? "a tenu jusqu'au bout pour l'équipe " + (TEAM_LETTER[p.team] || '?') : 'dernier serpent debout', 2 + 0.3 * dead);
+        if (m.rush) { if (p.place === 1) J.moment(now, i, 'arrive premier à ' + (p.score | 0) + ' pommes', 4.5, true); }
+        else if (p.alive) J.moment(now, i, teamMode ? "a tenu jusqu'au bout pour l'équipe " + (TEAM_LETTER[p.team] || '?') : 'dernier serpent debout', 2 + 0.3 * dead, true);
       }
     }
     let bs = -1; for (let i = 0; i < MAX_SEATS; i++) if (lenMax[i] > 0 && (bs < 0 || lenMax[i] > lenMax[bs])) bs = i;
-    if (bs >= 0 && lenMax[bs] >= 8) J.moment(now, bs, 'plus long serpent de la manche (' + lenMax[bs] + ' cases)', Math.min(4, 1 + lenMax[bs] / 20));
+    if (bs >= 0 && lenMax[bs] >= 8) J.moment(now, bs, 'plus long serpent de la manche (' + lenMax[bs] + ' cases)', Math.min(4, 1 + lenMax[bs] / 20), true);
     J.fin();
   }
   function onState(m) {
@@ -770,6 +769,8 @@ export default (function () {
         ctx.restore();
       }
     }
+    const vd = RPLY ? RL.vedette(now) : -1;
+    if (vd >= 0 && HON[vd]) { dessinerVedette(ctx, HX[vd], HY[vd], Math.max(C * 0.95, 10), now, colSeat(vd)); if (vd === mySeat) return; }   // plus belle action rejouée : qui la signe
     if (mySeat < 0 || !HON[mySeat] || over) return;
     const x = HX[mySeat], y = HY[mySeat];
     ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.2, C * (A.contrast ? 0.14 : 0.1)); ctx.globalAlpha = soft ? 0.55 + 0.4 * Math.sin(now / 200) : 0.85;
@@ -1422,7 +1423,7 @@ export default (function () {
   // appui (Espace, clic, toucher, bouton) pendant le rejeu : il le passe et RIEN d'autre ; un appui qui suit de trop près sa fin est ignoré aussi
   function replayGuard() {
     const now = performance.now();
-    if (RL.active(now)) { RL.skip(); endGrace = now; return true; }
+    if (RL.active(now)) { RL.passer(); endGrace = now; return true; }
     return now - endGrace < 350;
   }
   function drawLoop() { if (destroyed) return; try { draw(); } catch (e) { console.error('[render]', e); } rafId = requestAnimationFrame(drawLoop); }   // filet : une erreur de rendu ne fige plus le jeu

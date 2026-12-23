@@ -14,7 +14,7 @@ import { arenaSize } from '../../layout.js';   // taille du plateau : commune à
 import { lumiere, creerLumieres } from '../../lumiere.js';      // halo de la patate, bonus, souffles éclairent la nappe
 import { crepuscule, creerDuel } from '../../crepuscule.js';               // duel final : le jour tombe sur le pique-nique
 import { creerJournal, blocFin } from '../../finpartie.js';     // courbe des passes + meilleure action à l'écran de fin
-import { createRalenti } from '../../ralenti.js';               // ralenti de la dernière explosion rejoué à la fin de manche
+import { createRalenti, dessinerVedette } from '../../ralenti.js';               // ralenti de la dernière explosion rejoué à la fin de manche
 import { drawPodium, podiumEntries } from '../../podium.js';       // podium canvas de fin de manche (pions dessinés par le jeu)
 import { createDuelCam } from '../../camera-duel.js';              // caméra de duel : zoom doux sur les deux derniers pions
 import { createStreaks, streakText, createCallouts, createHitStop, drawFlash, drawDanger, drawSeatChip, readable, hudK } from '../../exploits.js';   // aides visuelles partagées (séries, arrêt sur image, vignette, pastilles)
@@ -84,7 +84,8 @@ export default (function () {
   let AR = AR0, R0v = AR0 / 2 - 30;                      // géométrie courante (le serveur agrandit la nappe avec le nombre de joueurs)
   const puffs = [], waves = [], flyers = [], booms = [], sparks = [], stains = [];
   let shakeMag = 0, rafId = 0, destroyed = false, resizeH = null, actx = null, lastFrame = 0, ringPulse = 0;
-  const LUM = creerLumieres(24), J = creerJournal({ pas: 500 });
+  const RL = createRalenti({ keepMs: 3000, windowMs: 1500, slow: 0.4, nom: s => nameOf(s), couleur: s => colSeat(s) });
+  const LUM = creerLumieres(24), J = creerJournal({ pas: 500, ralenti: RL });
   let duskV = 0, jRound = -1, jLast = -1e9;
   let fini = {}, outChain = {}, holdT0 = {}, passLog = [], lastChain = -1e9;   // journal : courbes arrêtées, séries d'explosions, début de garde de la patate, passes récentes
   // musique recréée à chaque init() : dispose() (teardown) est définitif pour l'instance ; NOMUSIC évite tout accès à null entre deux jeux
@@ -96,7 +97,7 @@ export default (function () {
   let goT0 = -1e9;                                      // départ de manche : pastilles de siège visibles 2 s
   const TOUCH = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)').matches : 'ontouchstart' in window;   // indications clavier masquées sur tactile (un portable à écran tactile garde ses indices)
   // ralenti / podium / caméra de duel (tout côté client, rien de plus sur le réseau)
-  const RL = createRalenti({ keepMs: 3000, windowMs: 1500, slow: 0.4 }), CAM = createDuelCam({ maxZoom: 1.16, ease: 0.05, margin: 120 });
+  const CAM = createDuelCam({ maxZoom: 1.16, ease: 0.05, margin: 120 });
   const CPTS = [{ x: 0, y: 0 }, { x: 0, y: 0 }];         // points de la caméra (réutilisés : aucune allocation par image)
   let pendingEnd = null, overT0 = 0, eatUntil = 0;       // fin de manche différée pendant le ralenti / début du podium / clic avalé (celui qui passe le ralenti)
   let repOut = {}, repHas = false, podSrc = null, podList = [];   // explosions vues pendant le ralenti / entrées du podium (mises en cache par snapshot)
@@ -330,7 +331,7 @@ export default (function () {
     if (f.ex) J.moment(now, f.from, 'a refilé la patate à ' + nameOf(f.to) + ' IN EXTREMIS', 9);
     else if (dur >= 9) J.moment(now, f.from, 'a gardé la patate ' + Math.round(dur) + ' s avant de la refiler à ' + nameOf(f.to), 5);
     passLog.push(now); while (passLog.length && now - passLog[0] > 6000) passLog.shift();
-    if (passLog.length >= 6 && now - lastChain > 6000) { lastChain = now; J.moment(now, f.from, 'la patate a changé de main ' + passLog.length + ' fois en 6 s', 4); }
+    if (passLog.length >= 6 && now - lastChain > 6000) { lastChain = now; J.moment(now, f.from, 'relance une patate qui change de main ' + passLog.length + ' fois en 6 s', 4); }
   }
   function momentBoom(f, now) {
     if (!J.actif() || !snap) return;
@@ -346,7 +347,7 @@ export default (function () {
   function finJournal(m) {
     if (!J.actif()) return;
     const w = winTeam(m) >= 0 ? m.players.find(p => p.playing && p.alive && p.team === m.winner) : null;
-    if (w) J.moment(performance.now(), w.seat, teamMode ? "a sauvé l'équipe " + TEAM_LETTER[m.winner] + ' de la patate' : 'reste seul sans la patate', 1);
+    if (w) J.moment(performance.now(), w.seat, teamMode ? "a sauvé l'équipe " + TEAM_LETTER[m.winner] + ' de la patate' : 'reste seul sans la patate', 1, true);
     J.fin();
   }
 
@@ -744,6 +745,7 @@ export default (function () {
     if (ox || oy) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = LIEUX[lieu].fond; ctx.fillRect(0, 0, cv.width, cv.height); }   // marge peinte avant le décor : la secousse ne laisse plus de liseré de l'image d'avant
     ctx.setTransform(sc, 0, 0, sc, ox * sc, oy * sc);
     const pv = rf ? replayPlayers(rf) : (snap ? viewPlayers(now) : null);
+    if (rf && rf.debut) { repOut = {}; repHas = false; }
     const pts = (snap && snap.pt) || [];
     // chaleur lissée de chaque patate (suit son porteur) ; les non-porteurs refroidissent vite
     holdFlag.fill(false);
@@ -801,6 +803,7 @@ export default (function () {
         }
         const jo = Math.max(0, 1 - (now - joltAt[p.seat]) / 260);
         drawPawn(p.seat, v.x, v.y, va, PR, { shield: p.sh, turbo: p.tb, imm: p.imm && !p.hp, hot: p.hp, tired: p.ess, pas: M.pas, vit: A.reduceFx ? 0 : M.vit, jolt: A.reduceFx ? 0 : jo, me: p.seat === mySeat && !over }, now);
+        if (rf && RL.vedette(now) === p.seat) dessinerVedette(ctx, v.x, v.y, PR * 1.1, now, col);   // plus belle action rejouée : qui la signe
         if (over && wt >= 0 && p.team === wt) { ctx.save(); ctx.strokeStyle = K.gold; ctx.lineWidth = A.contrast ? 3.5 : 2.5; ctx.globalAlpha = A.reduceFx ? 0.9 : 0.5 + 0.4 * Math.sin(now / 180); ctx.beginPath(); ctx.arc(v.x, v.y, PR + 8, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }   // vainqueur(s) auréolé(s) : jamais sur une égalité (winner = -1)
       });
       // patates : dans les mains du porteur (devant lui), ou en vol (passe / chute du ciel)
@@ -960,7 +963,7 @@ export default (function () {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
     unlockAudio();
     if (e.repeat) return;                                 // la répétition auto renvoyait les mêmes touches
-    if (e.key === ' ' && (pendingEnd || RL.active(performance.now()))) { RL.skip(); return; }   // le PREMIER Espace pendant le ralenti le passe, sans lancer « Rejouer »
+    if (e.key === ' ' && (pendingEnd || RL.active(performance.now()))) { RL.passer(); return; }   // le PREMIER Espace pendant le ralenti le passe, sans lancer « Rejouer »
     if (e.key === ' ') { if (snap && (snap.gs === 'lobby' || snap.gs === 'over')) send({ t: 'start' }); return; }   // start seulement hors partie
     if (isShift(e)) { sprint(true); return; }
     if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && isPlay()) { send({ t: 'pause' }); return; }
@@ -1007,7 +1010,7 @@ export default (function () {
     lbBtn.onclick = () => { togglePanel(lbPanel); renderLB(); };
     const helpBtn = $('ptHelp'), helpPanel = $('ptHelpPanel'); if (helpBtn && helpPanel) helpBtn.onclick = () => togglePanel(helpPanel);
     if (premiere) {                                       // le PREMIER appui pendant le ralenti le passe seulement : ni « Rejouer » ni aucune autre action (phase de capture, avant les boutons)
-      root.addEventListener('pointerdown', e => { if (pendingEnd || RL.active(performance.now())) { RL.skip(); eatUntil = performance.now() + 700; e.stopPropagation(); } }, true);
+      root.addEventListener('pointerdown', e => { if (pendingEnd || RL.active(performance.now())) { RL.passer(); eatUntil = performance.now() + 700; e.stopPropagation(); } }, true);
       root.addEventListener('click', e => { if (eatUntil && performance.now() < eatUntil) { eatUntil = 0; e.stopPropagation(); e.preventDefault(); } }, true);
     }
     if (premiere) cv.addEventListener('click', () => { unlockAudio(); if (snap && !isPlay() && snap.gs !== 'countdown') send({ t: 'start' }); });

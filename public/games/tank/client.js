@@ -19,7 +19,7 @@ import { createStreaks, createCallouts, streakText, createHitStop, drawFlash, dr
 // fin de manche : ralenti du dernier char détruit, podium au canvas (chars), caméra de duel (2 survivants / 2 camps)
 import { creerDecors } from './decors.js';                            // neige, ville, jungle (le désert est peint ici même)
 import { creerMeteo, meteoDe, METEO } from './meteo.js';               // tempete de sable, blizzard, orage, averse : une manche sur deux
-import { createRalenti } from '../../ralenti.js';
+import { createRalenti, dessinerVedette } from '../../ralenti.js';
 import { drawPodium, podiumEntries } from '../../podium.js';
 import { createDuelCam } from '../../camera-duel.js';
 import { createEcranFin } from '../../ecran-fin.js';                  // fin de manche en plein écran : boutons « Relancer » / « Accueil »
@@ -149,13 +149,13 @@ export default (function () {
   const parts = [], rings = [], scorch = [], prints = [], wrecks = [], carcs = [];   // effets ; cratères (manche) ; empreintes de chenilles ; épaves qui brûlent
   const recoil = {}, tread = {};                                         // siège -> heure du dernier tir ; siège -> odomètre des chenilles
   let scorchVer = 0;
-  const RL = createRalenti({ keepMs: 3000, windowMs: 1500, slow: 0.4 });   // tampon des derniers états : rejeu au ralenti du dernier char détruit
+  const RL = createRalenti({ keepMs: 3000, windowMs: 1500, slow: 0.4, nom: s => snap && snap.players[s] ? nameOf(snap.players[s]) : '', couleur: s => colSeat(s) });   // tampon des derniers états : rejeu au ralenti du dernier char détruit
   const CAM = createDuelCam({ maxZoom: 1.1, ease: 0.05, margin: 140 });      // zoom doux sur les 2 derniers chars (modeste : les obus venus de hors cadre restent visibles)
   const DP = [{ x: 0, y: 0 }, { x: 0, y: 0 }];                                // points de la caméra de duel (réutilisés)
   const rtread = {}; let TR = tread;                                          // odomètres du rejeu (séparés des vrais) ; TR = jeu d'odomètres courant
   let replaying = false, rframe = null, pendingEnd = null, podT0 = 0, duskLast = 0;   // rejeu en cours (aucun son/fx) ; image rejouée ; carte de fin différée ; début de l'animation du podium ; dernier crépuscule réel
   const LUM = creerLumieres(24);                        // flashs de lumière au sol (départs de tir, impacts, explosions, EMP)
-  const J = creerJournal();                             // journal de manche : vies par siège + moments marquants (écran de fin)
+  const J = creerJournal({ ralenti: RL });                             // journal de manche : vies par siège + moments marquants (écran de fin)
   let roundMs = 0, lastPlayT = 0, livesKey = '', prevShells = null;
   let msgKilled = {}, msgBarrels = [];                  // contexte du message réseau en cours (destructions déjà comptées, barils sautés)
   const STK = createStreaks({ window: STREAK_MS });     // destructions enchaînées par tireur (doublé, triplé…)
@@ -398,7 +398,7 @@ export default (function () {
       for (const p of m.players) if (p.playing) { v[p.seat] = p.alive ? (p.lives | 0) : 0; key += p.seat + ':' + v[p.seat] + ','; }
       if (m.gs === 'play' || m.gs === 'over') J.echantillon(tNow, v, key !== livesKey || m.gs === 'over');
       livesKey = key;
-      if (m.gs === 'over' && m.winner >= 0) for (const p of m.players) if (p.playing && p.alive && p.team === m.winner && p.lives === 1) J.moment(tNow, p.seat, teamMode ? 'a tenu jusqu\'au bout avec une seule vie' : 'a gagné la manche avec une seule vie', 6);
+      if (m.gs === 'over' && m.winner >= 0) for (const p of m.players) if (p.playing && p.alive && p.team === m.winner && p.lives === 1) J.moment(tNow, p.seat, teamMode ? 'a tenu jusqu\'au bout avec une seule vie' : 'a gagné la manche avec une seule vie', 6, true);
       if (m.gs !== 'play' && m.gs !== 'paused') J.fin();
     }
     const me = mySeat >= 0 ? m.players[mySeat] : null;
@@ -1483,6 +1483,7 @@ export default (function () {
           ctx.globalAlpha = 1; const ty = y - R - 13; ctx.fillStyle = K.gold; ctx.strokeStyle = K.ink; ctx.lineWidth = 1.2;
           ctx.beginPath(); ctx.moveTo(x - 5, ty - 6); ctx.lineTo(x + 5, ty - 6); ctx.lineTo(x, ty); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
         }
+        if (rp && RL.vedette(now) === p.seat) dessinerVedette(ctx, x, y, R * 1.25, now, col);   // plus belle action rejouée : qui la signe
         if (wt >= 0 && p.team === wt) { ctx.save(); ctx.strokeStyle = K.gold; ctx.lineWidth = A.contrast ? 3.5 : 2.5; ctx.globalAlpha = A.reduceFx ? 0.9 : 0.5 + 0.4 * Math.sin(now / 180); ctx.beginPath(); ctx.arc(x, y, R + 9, 0, 6.283); ctx.stroke(); ctx.restore(); }   // vainqueur(s) auréolé(s) : seulement s'il y a un vainqueur, et lui seul (fixe en « réduire les effets »)
         if (chipsOn || now - (spawnAt[p.seat] || -1e9) < CHIP_MS) {   // pastille numérotée (n° + motif du siège) au-dessus de la barre de vie et du chevron « moi »
           const cy0 = Math.max(cs / 2 + 2, y - R - 21 - cs / 2);
@@ -1602,6 +1603,7 @@ export default (function () {
     const rf = snap && !A.reduceFx ? RL.frame(now) : null;
     if (rf) {
       const real = snap;
+      if (rf.debut) for (const k in rtread) delete rtread[k];   // nouvelle séquence : odomètres du rejeu remis à zéro
       replaying = true; rframe = rf; TR = rtread; snap = replaySnap(rf);   // l'état rejoué remplace `snap` le temps de l'image : toutes les aides le lisent
       try { drawFrame(now, rf); }
       finally { snap = real; replaying = false; rframe = null; TR = tread; }
@@ -1622,7 +1624,7 @@ export default (function () {
   const onKeyDown = e => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
     unlockAudio();
-    if (e.key === ' ' && !e.repeat && RL.active(performance.now())) { RL.skip(); return; }   // pendant le rejeu, le PREMIER Espace (pas la répétition d'une touche tenue) le passe seulement : ni « Rejouer », ni tir
+    if (e.key === ' ' && !e.repeat && RL.active(performance.now())) { RL.passer(); return; }   // pendant le rejeu, le PREMIER Espace (pas la répétition d'une touche tenue) le passe seulement : ni « Rejouer », ni tir
     const playing = snap && (snap.gs === 'play' || snap.gs === 'paused');
     if (e.key === ' ') { if (snap && snap.gs !== 'play' && snap.gs !== 'paused') { if (!e.repeat) send({ t: 'start' }); return; } setIn('fire', true); return; }   // Espace TENU au moment de la fin : pas un « Rejouer »
     if ((e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && playing) { if (!e.repeat) send({ t: 'mine' }); return; }   // touche TENUE : une seule mine
@@ -1651,7 +1653,7 @@ export default (function () {
     cards = Array.from({ length: MAX_SEATS }, (_, i) => i).map(i => { const el = document.createElement('div'); el.className = 'pc hidden'; el.innerHTML = `<div class="dot"></div><div class="inf"><div class="pn">P${i + 1}</div><div class="lv"></div></div>`; hud.appendChild(el); return el; });
     startBtn = $('tkStart'); pauseBtn = $('tkPause'); modeBtn = $('tkMode'); botsBtn = $('tkBots'); arenaBtn = $('tkArena'); decBtn = $('tkDecor'); winBtn = $('tkWin'); ffBtn = $('tkFf'); pauseFloat = $('tkPauseFloat');
     lbBtn = $('tkLbBtn'); lbPanel = $('tkLbPanel'); lbBody = $('tkLbBody');
-    startBtn.onclick = () => { unlockAudio(); if (RL.active(performance.now())) { RL.skip(); return; } send({ t: 'start' }); };   // pendant le rejeu : passe le rejeu, ne relance pas
+    startBtn.onclick = () => { unlockAudio(); if (RL.active(performance.now())) { RL.passer(); return; } send({ t: 'start' }); };   // pendant le rejeu : passe le rejeu, ne relance pas
     pauseBtn.onclick = () => send({ t: 'pause' }); pauseFloat.onclick = () => send({ t: 'pause' });
     modeBtn.onclick = () => send({ t: 'mode' }); arenaBtn.onclick = () => send({ t: 'arena' }); if (decBtn) decBtn.onclick = () => send({ t: 'decor' }); ffBtn.onclick = () => send({ t: 'ff' });
     if (botsBtn) botsBtn.onclick = () => send({ t: 'bots' });
@@ -1667,7 +1669,7 @@ export default (function () {
     diffBtn = $('tkDiff'); if (diffBtn) diffBtn.onclick = () => send({ t: 'botdiff' });
     lbBtn.onclick = () => { togglePanel(lbPanel); renderLB(); };
     const helpBtn = $('tkHelp'), helpPanel = $('tkHelpPanel'); if (helpBtn && helpPanel) helpBtn.onclick = () => togglePanel(helpPanel);
-    if (premiere) cv.addEventListener('click', () => { unlockAudio(); if (RL.active(performance.now())) { RL.skip(); return; } if (snap && snap.gs !== 'play' && snap.gs !== 'paused') send({ t: 'start' }); });   // clic / toucher pendant le rejeu : le passe seulement
+    if (premiere) cv.addEventListener('click', () => { unlockAudio(); if (RL.active(performance.now())) { RL.passer(); return; } if (snap && snap.gs !== 'play' && snap.gs !== 'paused') send({ t: 'start' }); });   // clic / toucher pendant le rejeu : le passe seulement
     if (premiere) endEl.addEventListener('click', () => { unlockAudio(); send({ t: 'start' }); });
     if (premiere) { hold('tkLeft', 'left'); hold('tkRight', 'right'); hold('tkFwd', 'fwd'); hold('tkBack', 'back'); hold('tkFire', 'fire'); }
     const mineBtn = $('tkMine'); if (mineBtn && premiere) mineBtn.addEventListener('pointerdown', e => { e.preventDefault(); send({ t: 'mine' }); });

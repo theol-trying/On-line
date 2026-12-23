@@ -425,7 +425,7 @@ function step() {
     if (tour.idx >= tour.order.length) {                                           // tournoi fini : podium chez tous, puis on libère
       room.broadcast({ t: 'tour', on: false, done: true, scores: scoresTour() });
       tour = null;
-    } else { tour.wait = Math.max(30, Math.round(curHz * 6)); room.broadcast(tourMsg()); }   // ~6 s pour savourer l'écran de fin
+    } else { tour.wait = Math.max(30, Math.round(curHz * 11 * VITE)); room.broadcast(tourMsg()); }   // ~11 s : ralenti final, plus belle action (~8 s à eux deux), puis la carte de fin
   }
   wasIdle = idleNow;
   if (tour && tour.wait > 0 && --tour.wait <= 0) { tour.wait = 0; pick(tour.order[tour.idx]); armerDepart(); }   // au jeu suivant !

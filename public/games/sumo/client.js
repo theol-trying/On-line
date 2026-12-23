@@ -12,7 +12,7 @@ import { arenaSize } from '../../layout.js';   // taille du plateau : commune à
 import { lumiere, creerLumieres } from '../../lumiere.js';      // lanternes, charges, ondes et sorties éclairent l'argile
 import { crepuscule, creerDuel } from '../../crepuscule.js';               // le jour tombe à mesure que la paille se referme
 import { creerJournal, blocFin } from '../../finpartie.js';     // courbe du combat + meilleure action à l'écran de fin
-import { createRalenti } from '../../ralenti.js';               // ralenti du dernier coup (sortie décisive) rejoué à la fin de manche
+import { createRalenti, dessinerVedette } from '../../ralenti.js';               // ralenti du dernier coup (sortie décisive) rejoué à la fin de manche
 import { drawPodium, podiumEntries } from '../../podium.js';       // podium canvas de fin de manche (lutteurs dessinés par le jeu)
 import { createDuelCam } from '../../camera-duel.js';              // caméra de duel : zoom doux sur les deux derniers lutteurs
 import { creerSalle, creerArbitre, creerSable } from './salle.js';   // public assis, gyōji, sable qui garde les traces
@@ -105,7 +105,8 @@ export default (function () {
   let shakeMag = 0, rafId = 0, destroyed = false, resizeH = null, actx = null, lastFrame = 0, ringPulse = 0;
   const lastHit = {};                                   // anti-mitraillage des « don » : un contact tenu émet un choc par tick
   // éclairage, crépuscule, journal de manche (écran de fin) — tout est côté client, rien de plus sur le réseau
-  const LUM = creerLumieres(24), J = creerJournal({ pas: 500 });
+  const RL = createRalenti({ keepMs: 3000, windowMs: 1400, slow: 0.4, nom: s => nameOf(s), couleur: s => colSeat(s) });
+  const LUM = creerLumieres(24), J = creerJournal({ pas: 500, ralenti: RL });
   const PUBLIC = creerSalle({ rng, oval }), GYOJI = creerArbitre({ oval }), SABLE = creerSable();
   let TR = 36, VK = 0.89, cssW = 600, campsKey = '', camps = [], chocT = 0;   // salle : bande gagnée autour de [0, AR]² en reculant la vue de VK
   const versCadre = v => (v + TR) * VK;                 // repère arène → repère du cadre (textes et caméra, hors du recul)
@@ -126,7 +127,7 @@ export default (function () {
   let goT0 = -1e9, petK = 0;                            // départ de manche (pastilles de siège 2 s) / fondu des pétales
   const TOUCH = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)').matches : 'ontouchstart' in window;   // indications clavier masquées sur tactile (un portable à écran tactile garde ses indices)
   // ralenti / podium / caméra de duel (tout côté client, rien de plus sur le réseau)
-  const RL = createRalenti({ keepMs: 3000, windowMs: 1400, slow: 0.4 }), CAM = createDuelCam({ maxZoom: 1.16, ease: 0.05, margin: 120 });
+  const CAM = createDuelCam({ maxZoom: 1.16, ease: 0.05, margin: 120 });
   const CPTS = [{ x: 0, y: 0 }, { x: 0, y: 0 }];         // points de la caméra (réutilisés : aucune allocation par image)
   let pendingEnd = null, overT0 = 0, eatUntil = 0;       // fin de manche différée pendant le ralenti / début du podium / clic avalé (celui qui passe le ralenti)
   let repOut = {}, repHas = false, podSrc = null, podList = [];   // sorties vues pendant le ralenti / entrées du podium (mises en cache par snapshot)
@@ -359,7 +360,7 @@ export default (function () {
   function finJournal(m) {
     if (!J.actif()) return;
     const w = winTeam(m) >= 0 ? m.players.find(p => p.playing && p.alive && p.team === m.winner) : null;
-    if (w) J.moment(performance.now(), w.seat, teamMode ? "a tenu le dohyō pour l'équipe " + TEAM_LETTER[m.winner] : 'reste seul sur le dohyō', 1);
+    if (w) J.moment(performance.now(), w.seat, teamMode ? "a tenu le dohyō pour l'équipe " + TEAM_LETTER[m.winner] : 'reste seul sur le dohyō', 1, true);
     J.fin();
   }
 
@@ -982,6 +983,7 @@ export default (function () {
           puffs.push({ x: v.x - Math.cos(v.a) * r * 0.8, y: v.y - Math.sin(v.a) * r * 0.8, vx: (Math.random() * 2 - 1) * 0.3, vy: (Math.random() * 2 - 1) * 0.3, born: now, life: 320, r0: 2 + Math.random() * 2, col: '222,196,150' });
         }
         drawRikishi(p.seat, v.x, v.y, v.a, r, { dashing: p.dashing, brace: p.brace, heavy: p.heavy, lvl: p.lvl, grip: p.grip, boost: p.boost, tired: p.tired, slip: p.slip, stun: p.stun, me: p.seat === mySeat && !over, name: p.bot ? null : p.name }, now);
+        if (rf && RL.vedette(now) === p.seat) dessinerVedette(ctx, v.x, v.y, r * 1.05, now, col);   // plus belle action rejouée : qui la signe
         if (over && wt >= 0 && p.team === wt) { ctx.save(); ctx.strokeStyle = K.gold; ctx.lineWidth = A.contrast ? 3.5 : 2.5; ctx.globalAlpha = A.reduceFx ? 0.9 : 0.5 + 0.4 * Math.sin(now / 180); ctx.beginPath(); ctx.arc(v.x, v.y, r + 8, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }   // vainqueur(s) auréolé(s) : jamais sur une égalité (winner = -1), fixe sous « réduire les effets »
       });
       // pastilles numérotées de siège : toujours à partir de 7 lutteurs (les teintes ne suffisent plus), sinon au décompte et 2 s après le coup d'envoi
@@ -1007,6 +1009,7 @@ export default (function () {
       drawFlyer(f, t, now);
     }
     if (rf) {                                               // ralenti : un lutteur vivant dans a, sorti dans b, s'envole comme en direct (durée en temps de jeu)
+      if (rf.debut) { repOut = {}; repHas = false; }
       const g = rf.ta + rf.u * (rf.tb - rf.ta), ps = rf.b.players;
       for (let i = 0; i < ps.length; i++) {
         const pa = rf.a.players[i], pb = ps[i];
@@ -1143,7 +1146,7 @@ export default (function () {
     unlockAudio();
     if (e.repeat) return;                                 // la répétition auto relançait charge/ancrage et renvoyait les mêmes touches
     // start seulement hors partie : pendant le compte à rebours, Espace (réflexe « prêt à charger ») renvoyait un start inutile
-    if (e.key === ' ' && (pendingEnd || RL.active(performance.now()))) { RL.skip(); return; }   // le PREMIER Espace pendant le ralenti le passe, sans lancer « Rejouer »
+    if (e.key === ' ' && (pendingEnd || RL.active(performance.now()))) { RL.passer(); return; }   // le PREMIER Espace pendant le ralenti le passe, sans lancer « Rejouer »
     if (e.key === ' ') { if (snap && (snap.gs === 'lobby' || snap.gs === 'over')) send({ t: 'start' }); else if (snap && snap.gs === 'play') { send({ t: 'dash' }); trJ(true); } return; }
     if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') && isPlay()) { send({ t: 'brace' }); return; }
     if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && isPlay()) { send({ t: 'pause' }); return; }
@@ -1185,7 +1188,7 @@ export default (function () {
     lbBtn.onclick = () => { togglePanel(lbPanel); renderLB(); };
     const helpBtn = $('smHelp'), helpPanel = $('smHelpPanel'); if (helpBtn && helpPanel) helpBtn.onclick = () => togglePanel(helpPanel);
     if (premiere) {                                       // le PREMIER appui pendant le ralenti le passe seulement : ni « Rejouer » ni aucune autre action (phase de capture, avant les boutons)
-      root.addEventListener('pointerdown', e => { if (pendingEnd || RL.active(performance.now())) { RL.skip(); eatUntil = performance.now() + 700; e.stopPropagation(); } }, true);
+      root.addEventListener('pointerdown', e => { if (pendingEnd || RL.active(performance.now())) { RL.passer(); eatUntil = performance.now() + 700; e.stopPropagation(); } }, true);
       root.addEventListener('click', e => { if (eatUntil && performance.now() < eatUntil) { eatUntil = 0; e.stopPropagation(); e.preventDefault(); } }, true);
     }
     if (premiere) cv.addEventListener('click', () => { unlockAudio(); if (snap && !isPlay() && snap.gs !== 'countdown') send({ t: 'start' }); });

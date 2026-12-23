@@ -13,7 +13,7 @@ import { lumiere, creerLumieres } from '../../lumiere.js';      // projecteurs, 
 import { crepuscule, creerDuel } from '../../crepuscule.js';
 import { creerJournal, blocFin } from '../../finpartie.js';     // courbe des vies + meilleure action
 import { createCallouts, createHitStop, drawFlash, drawDanger, drawSeatChip, streakText, readable, hudK } from '../../exploits.js';   // aides visuelles partagées
-import { createRalenti } from '../../ralenti.js';                 // ralenti du dernier but à la fin de manche
+import { createRalenti, dessinerVedette } from '../../ralenti.js';                 // ralenti du dernier but à la fin de manche
 import { drawPodium, podiumEntries } from '../../podium.js';       // podium canvas (footballeurs) après le ralenti
 import { createDuelCam } from '../../camera-duel.js';              // caméra de duel : 2 joueurs restants + ballon
 import { createEcranFin } from '../../ecran-fin.js';              // fin de manche en plein écran + boutons Relancer / Accueil
@@ -89,7 +89,8 @@ export default (function () {
   const puffs = [], waves = [], sparks = [], confs = [], texts = [], drops = [];
   let shakeMag = 0, rafId = 0, destroyed = false, resizeH = null, actx = null, lastFrame = 0;
   let ballSpin = 0, ballPrev = null, trail = [], netHit = {}, lastKill = 0, bumpFlash = {};
-  const LUM = creerLumieres(24), J = creerJournal({ pas: 500 });
+  const RL = createRalenti({ keepMs: 3000, windowMs: 1700, slow: 0.5, nom: s => nameOf(s), couleur: s => colSeat(s) });
+  const LUM = creerLumieres(24), J = creerJournal({ pas: 500, ralenti: RL });
   const STADE = creerStade({ rng, oval, lumiere }), USURE = creerUsure();
   let TR = 40, VK = 0.9;                                // tribunes : largeur de la bande autour de [0, AR]², et réduction de la vue qui leur fait la place
   const versCadre = v => (v + TR) * VK;                 // repère terrain → repère du cadre (HUD, hors caméra)
@@ -106,7 +107,7 @@ export default (function () {
   let hud, cards, startBtn, pauseBtn, modeBtn, botsBtn, diffBtn, livesBtn, optBtn, optPanel, pauseFloat, lbBtn, lbPanel, lbBody, endEl, shootBtn, tackleBtn, sprintBtn;
   const runPhase = {};                                  // par siège : phase de course (animation des jambes)
   // ralenti : fenêtre 1,7 s de jeu à 0,5× (≈ 3,4 s réelles) ; carte de fin et journal différés jusqu'à sa fin (pendEnd) ; skipT : dernier saut (le clic/tap qui suit ne relance rien)
-  const RL = createRalenti({ keepMs: 3000, windowMs: 1700, slow: 0.5 }), CAM = createDuelCam({ maxZoom: 1.25, ease: 0.05, margin: 150 });
+  const CAM = createDuelCam({ maxZoom: 1.25, ease: 0.05, margin: 150 });
   let pendEnd = false, skipT = -1e9, podT0 = 0, podSnap = null, podEnt = null, frzT0 = 0, liveSnap = null;
   const DP = [{ x: 0, y: 0 }, { x: 0, y: 0 }];         // coins du cadre (2 joueurs + ballon) passés à la caméra de duel
 
@@ -356,7 +357,7 @@ export default (function () {
   function finJournal(m) {
     if (!J.actif()) return;
     const w = m.winner >= 0 ? m.players.find(p => p.playing && p.alive && p.team === m.winner) : null;
-    if (w) J.moment(performance.now(), w.seat, teamMode ? 'a gardé sa cage pour l\'équipe ' + TEAM_LETTER[m.winner] : 'dernier gardien debout', 1);
+    if (w) J.moment(performance.now(), w.seat, teamMode ? 'a gardé sa cage pour l\'équipe ' + TEAM_LETTER[m.winner] : 'dernier gardien debout', 1, true);
     J.fin();
   }
 
@@ -932,6 +933,7 @@ export default (function () {
     const t = performance.now(), rf = RL.frame(t);
     if (!rf && pendEnd) { pendEnd = false; if (snap && snap.gs === 'over' && !endShown) finManche(snap, true); }   // fin du ralenti : journal, fanfare, carte de fin
     if (!rf) { drawFrame(null); return; }
+    if (rf.debut) { trail = []; ballPrev = null; }         // nouvelle séquence : ni traînée ni vitesse héritées
     liveSnap = snap; snap = rf.u < 0.5 ? rf.a : rf.b;
     try { drawFrame(rf); } finally { snap = liveSnap; liveSnap = null; }
   }
@@ -1000,6 +1002,7 @@ export default (function () {
       if (!rf && me && me.playing && me.alive && b && b.o === mySeat && snap.gs === 'play' && V.pl[mySeat]) drawAim(me, V.pl[mySeat], b, now);
       const ordre = snap.players.filter(p => p.playing && p.alive && V.pl[p.seat]).sort((p, q) => (p.seat === (b && b.o) ? 1 : 0) - (q.seat === (b && b.o) ? 1 : 0));
       ordre.forEach(p => drawPlayer(p, V.pl[p.seat], now, over));
+      if (rf) { const vd = RL.vedette(now), q = vd >= 0 ? V.pl[vd] : null; if (q) dessinerVedette(ctx, q.x, q.y, PR * 1.15, now, colSeat(vd)); }   // plus belle action rejouée : qui la signe
       if (b) drawBall(b.x, b.y, BR, ballSpin);
       { let nPlay = 0; for (let i = 0; i < snap.players.length; i++) if (snap.players[i].playing) nPlay++;   // pastilles numérotées : toujours à ≥ 7 joueurs, sinon au décompte et 2 s après chaque engagement
         if (!over && ordre.length && (nPlay >= 7 || snap.gs === 'countdown' || now < chipUntil)) { const cs = readable(18, CVW, AR, 17); ordre.forEach(p => { const v = V.pl[p.seat]; drawSeatChip(ctx, v.x, Math.max(cs / 2 + 2, v.y - PR - 22 - cs / 2), p.seat, colSeat(p.seat), cs); }); } }
@@ -1146,7 +1149,7 @@ export default (function () {
   function pushInput() { send({ t: 'input', up: input.up, down: input.down, left: input.left, right: input.right }); }
   function setIn(k, v) { if (input[k] === v) return; input[k] = v; pushInput(); }
   // 1er appui (Espace / clic / tap) pendant le ralenti : il le passe, et RIEN d'autre (ni « Rejouer » ni le clic qui suit)
-  function skipRep() { const t = performance.now(); if (RL.active(t)) { RL.skip(); skipT = t; return true; } return t - skipT < 600; }
+  function skipRep() { const t = performance.now(); if (RL.active(t)) { RL.passer(); skipT = t; return true; } return t - skipT < 600; }
   const isPlay = () => snap && (snap.gs === 'play' || snap.gs === 'paused');
   const onKeyDown = e => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();

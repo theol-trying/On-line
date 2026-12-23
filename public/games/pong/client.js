@@ -29,7 +29,7 @@ import { lumiere, creerLumieres } from '../../lumiere.js';       // balles qui �
 import { crepuscule, creerDuel } from '../../crepuscule.js';               // mort subite : l'arène glisse du jour au crépuscule
 import { creerJournal, blocFin } from '../../finpartie.js';      // écran de fin : courbe des vies + meilleure action
 import { createStreaks, createCallouts, streakText, createHitStop, drawFlash, drawDanger, drawSeatChip, readable } from '../../exploits.js';   // aides partagées : « DOUBLÉ ! », arrêt sur image, éclat, danger, pastilles, lisibilité
-import { createRalenti } from '../../ralenti.js';                   // ralenti du point décisif (rejeu des derniers snapshots)
+import { createRalenti, dessinerVedette } from '../../ralenti.js';                   // ralenti du point décisif (rejeu des derniers snapshots)
 import { drawPodium, podiumEntries } from '../../podium.js';        // podium de fin de manche dessiné au canvas
 import { createEcranFin } from '../../ecran-fin.js';               // fin de manche en plein écran + boutons « ↻ Relancer » / « ⌂ Accueil »
 import { boutonMatch, texteMatch, balleDeMatch, titreFin, pastillesTexte } from '../../match.js';   // match en N manches : bouton GM, chip HUD, balle de match, titre de fin, pastilles
@@ -231,13 +231,13 @@ export default (function () {
   let geo0 = null;                                         // sommets du terrain en début de manche : fantôme du rétrécissement
   // Ralenti : tampon des derniers snapshots ; à la fin de manche on rejoue le point décisif (rendu depuis les snapshots rejoués,
   // sans sons ni fx) et la carte DOM de fin / le jingle attendent sa fin. Ensuite le podium canvas prend le haut du plateau.
-  const RL = createRalenti({ keepMs: 3000, windowMs: 1400, slow: 0.4 });
+  const RL = createRalenti({ keepMs: 3000, windowMs: 1400, slow: 0.4, nom: nameOf, couleur: colSeat });
   let endPend = null, rpl = false, swallow = 0, duelLast = 0;   // fin en attente du ralenti · rejeu en cours (dessin) · prochain clic à avaler · dernier fondu de duel réel
   let podT0 = 0, podEntries = null, podPx = -1;            // début de la montée du podium · entrées (calculées une fois par fin de manche) · hauteur (px CSS) réservée en haut de la carte DOM
   const flashes = creerLumieres(16);                       // éclairs éphémères sur le sol (plafonnés)
   let sdAcc = 0;                                           // ms de mort subite JOUÉES (la pause fige le crépuscule)
   // Journal de la manche (côté client) : vies de chaque joueur + faits marquants pour l'écran de fin
-  const J = creerJournal();
+  const J = creerJournal({ ralenti: RL });
   let rally = 0, bestRally = 0, lastHit = -1, saves1 = {}, lastKill = {};
   const input = { up: false, dn: false };
   // Prédiction locale de SA raquette : elle bouge dès l'appui au lieu d'attendre l'aller-retour réseau
@@ -480,7 +480,7 @@ export default (function () {
   // Ralenti : le PREMIER appui (Espace / clic / tap) ne fait que le passer. `swallow` avale le clic qui suit un appui déjà pris.
   function rlBlock() {
     const t = performance.now();
-    if (RL.active(t)) { RL.skip(); swallow = 0; return true; }
+    if (RL.active(t)) { RL.passer(); swallow = 0; return true; }
     if (swallow > t) { swallow = 0; return true; }
     return false;
   }
@@ -798,7 +798,7 @@ export default (function () {
     J.echantillon(now, vals, chg);
     if (m.gs === 'over') {
       const nP = P.filter(p => p && p.playing).length;
-      if (nP > 1 && maxLives > 1) for (const p of P) if (p && p.playing && p.alive && p.lives >= maxLives) J.moment(now, p.seat, 'a gagné sans perdre une seule vie', 9);
+      if (nP > 1 && maxLives > 1) for (const p of P) if (p && p.playing && p.alive && p.lives >= maxLives) J.moment(now, p.seat, 'a gagné sans perdre une seule vie', 9, true);
       J.echantillon(now, vals, true); J.fin();
     }
   }
@@ -1623,7 +1623,7 @@ export default (function () {
     if (endPend && !RL.active(now)) finRalenti(now);   // ralenti terminé ou passé : jingle, carte de fin, montée du podium
     const rf = RL.frame(now);                          // rejeu du point décisif (a, b, u) ou null
     if (!rf && !A.reduceFx && hitStop.frozen(now)) return;    // arrêt sur image (60 ms) à l'élimination : on garde la dernière image affichée
-    if (rf && !rpl) trails = [];                       // entrée en rejeu : les comètes repartent de zéro
+    if (rf && (!rpl || rf.debut)) trails = [];         // début de chaque séquence rejouée : les comètes repartent de zéro
     rpl = !!rf;
     if (!rf) { drawScene(now, kdt, null); return; }
     const real = snap; snap = rf.b;                    // le rendu lit `snap` partout : on lui prête le snapshot rejoué (jamais modifié), restitué ensuite
@@ -1665,12 +1665,14 @@ export default (function () {
       const chips = nP >= 7 || gs === 'countdown' || (gs === 'play' && now - countT < 2000);   // pastilles n° : toujours à 7+ (les teintes ne suffisent plus), sinon au décompte et 2 s après le coup d'envoi
       drawEdges(E, now, (gs === 'play' || gs === 'paused') ? vballs : null);
       drawPowerups(now);
+      const vedette = rf ? RL.vedette(now) : -1;
       snap.players.forEach(p => {
         if (p.edge < 0) return;
         const e = E[p.edge]; if (!e) return;
         drawLabel(p, e, chips);
         if (p.playing && !p.alive) return;
         drawPaddle(p, e, vpos(p.seat), now, over && snap.winner >= 0 && p.playing && p.alive && p.team === snap.winner);   // halo d'or : seulement l'équipe gagnante, jamais sur une égalité (winner = -1)
+        if (vedette === p.seat) { const q = pt(e, vpos(p.seat), PAD_OFF + PAD_W / 2); dessinerVedette(ctx, q[0], q[1], PAD_W * 1.7, now, colOf(p)); }   // plus belle action rejouée : qui la signe
       });
       drawBumpers(now);
       if (gs === 'play' || gs === 'paused' || gs === 'countdown' || rf) drawBalls(vballs, now, gs === 'play' || !!rf, kdt);   // rejeu : la balle reste dessinée jusqu'au bout
@@ -1800,7 +1802,7 @@ export default (function () {
     presetBtn.onclick = () => send({ t: 'preset' });
     if (premiere) cv.addEventListener('click', () => { unlockAudio(); if (snap && snap.gs !== 'play' && snap.gs !== 'paused' && !rlBlock()) send({ t: 'start' }); });
     // ralenti : le PREMIER appui (souris / doigt, n'importe où dans le jeu) le passe seulement ; le clic qui suit est avalé (rlBlock)
-    if (premiere) root.addEventListener('pointerdown', () => { const t = performance.now(); if (RL.active(t)) { RL.skip(); swallow = t + 1500; } }, true);
+    if (premiere) root.addEventListener('pointerdown', () => { const t = performance.now(); if (RL.active(t)) { RL.passer(); swallow = t + 1500; } }, true);
     optBtn.onclick = () => togglePanel(optionsPanel);
     { const puBtn = $('puBtn'), puPanel = $('puhelp'); if (puBtn && puPanel) puBtn.onclick = () => togglePanel(puPanel); }
     $('optLivesMinus').onclick = () => send({ t: 'opt', op: 'lives', d: -1 });

@@ -30,7 +30,7 @@ import { arenaSize } from '../../layout.js';
 import { lumiere, creerLumieres } from '../../lumiere.js';
 import { crepuscule, creerDuel } from '../../crepuscule.js';
 import { creerJournal, blocFin } from '../../finpartie.js';
-import { createRalenti } from '../../ralenti.js';
+import { createRalenti, dessinerVedette } from '../../ralenti.js';
 import { drawPodium, podiumEntries } from '../../podium.js';
 import { createStreaks, streakText, createCallouts, createHitStop, drawFlash, drawDanger, drawSeatChip, readable, hudK } from '../../exploits.js';
 import { createEcranFin } from '../../ecran-fin.js';
@@ -92,7 +92,8 @@ export default (function () {
   const cam = { x: C.w / 2, y: C.h / 2, w: Math.max(C.w, C.h) + 80, init: false };
   const puffs = [], drops = [], sparks = [], flyers = [], rings = [];
   let shakeMag = 0, rafId = 0, destroyed = false, resizeH = null, actx = null, lastFrame = 0, duskV = 0;
-  const LUM = creerLumieres(24), J = creerJournal({ pas: 500 });
+  const RL = createRalenti({ keepMs: 3200, windowMs: 1500, slow: 0.4, nom: s => nameOf(s), couleur: s => colSeat(s) });
+  const LUM = creerLumieres(24), J = creerJournal({ pas: 500, ralenti: RL });
   let jRound = -1, jLast = -1e9;
   const NOMUSIC = { start() {}, stop() {}, setIntensity() {}, sting() {}, dispose() {} };
   let music = NOMUSIC;
@@ -100,7 +101,6 @@ export default (function () {
   let staleInput = false, anaSent = '', anaT = 0, anaPend = null, anaTimer = 0;
   const STREAK = createStreaks({ window: 9000 }), CALL = createCallouts(), HS = createHitStop(60);
   const TOUCH = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)').matches : 'ontouchstart' in window;
-  const RL = createRalenti({ keepMs: 3200, windowMs: 1500, slow: 0.4 });
   let pendingEnd = null, overT0 = 0, eatUntil = 0, homeChoice = false, goT0 = -1e9, lastFinishAt = -1e9;
   let podSrc = null, podList = [], endPod = false;
   let hud, cards, startBtn, pauseBtn, modeBtn, botsBtn, diffBtn, formBtn, circBtn, lapsBtn, pauseFloat, lbBtn, lbPanel, lbBody, endEl, hornBtn;
@@ -304,7 +304,7 @@ export default (function () {
       finJournal(m);
       // ralenti : la dernière élimination ; en Course, seulement si la manche s'achève sur une arrivée (tout le monde a fini)
       const decisif = m.formule === 'elim' || now - lastFinishAt < 1500;
-      if (decisif && !A.reduceFx && RL.start(now)) pendingEnd = m;
+      if (!A.reduceFx && RL.start(now, { final: decisif })) pendingEnd = m;   // sinon, seulement la plus belle action de la course
       else { sound('win'); music.sting('win'); }
     }
     if (m.gs === 'countdown' && prevGs !== 'countdown') {
@@ -388,7 +388,7 @@ export default (function () {
   function finJournal(m) {
     if (!J.actif()) return;
     const w = winTeam(m) >= 0 ? m.players.find(p => p.playing && p.team === m.winner && p.place === 1) : null;
-    if (w) J.moment(performance.now(), w.seat, m.formule === 'elim' ? 'reste seul dans le cadre' : 'remporte la course', 1);
+    if (w) J.moment(performance.now(), w.seat, m.formule === 'elim' ? 'reste seul dans le cadre' : 'remporte la course', 1, true);
     J.fin();
   }
 
@@ -461,7 +461,7 @@ export default (function () {
         else sound('lap');
         if (f.last) { sound('lastlap'); CALL.push('DERNIER TOUR !', K.red, now); }
       } else if (f.last && snap && snap.lead === f.seat && lastLapMsg !== f.seat) { lastLapMsg = f.seat; msgGlobal('🔔', nameOf(f.seat) + ' attaque le dernier tour', { color: colSeat(f.seat) }); }
-      if (f.rec && J.actif()) J.moment(now, f.seat, 'record du tour en ' + fmtT(f.sec), 4);
+      if (f.rec && J.actif()) J.moment(now, f.seat, 'record du tour en ' + fmtT(f.sec), 4, true);
       return;
     }
     if (f.type === 'finish') {
@@ -497,7 +497,7 @@ export default (function () {
     }
     if (f.type === 'splash') { if (!fin(f.x)) return; psound('splash', f.x, f.y, f.k); splashAt(f.x, f.y, f.k === 'lait' || f.k === 'encre' ? 14 : 8, Object.prototype.hasOwnProperty.call(ZONE_COL, f.k) ? ZONE_COL[f.k] : '255,255,255'); if (f.seat === mySeat && (f.k === 'lait' || f.k === 'encre')) msgPerso(f.k === 'lait' ? '🥛' : '🖋', f.k === 'lait' ? 'Lait renversé : ça glisse !' : 'Tache d\'encre : ça glisse !', { color: '#bfe6ff' }); return; }
     if (f.type === 'honk') { const p = ps[f.seat]; if (p) { psound('honk', p.x, p.y, (f.seat % 5) * 24); if (FX()) rings.push({ x: p.x, y: p.y, born: now, life: 300, r1: 30, honk: 1 }); } return; }
-    if (f.type === 'lead') { if (f.seat !== mySeat && snap && snap.formule === 'course' && now - goT0 > 4000) msgGlobal('🥇', nameOf(f.seat) + ' prend la tête', { color: colSeat(f.seat) }); if (J.actif() && now - goT0 > 4000) J.moment(now, f.seat, 'prend la tête', 2); return; }
+    if (f.type === 'lead') { if (f.seat !== mySeat && snap && snap.formule === 'course' && now - goT0 > 4000) msgGlobal('🥇', nameOf(f.seat) + ' prend la tête', { color: colSeat(f.seat) }); if (J.actif() && now - goT0 > 4000) { const p = ps[f.seat], der = p && snap && snap.laps > 1 && p.lap >= snap.laps; J.moment(now, f.seat, der ? 'prend la tête dans le dernier tour' : 'prend la tête', der ? 6 : 3); } return; }
     if (f.type === 'quit') { if (seatOk(f.seat)) msgGlobal('🚪', nameOf(f.seat) + ' quitte la course'); return; }
     // ── anti-raccourci ──
     if (f.type === 'coupe') {
@@ -533,6 +533,7 @@ export default (function () {
       psound('paf', f.x, f.y); sparksAt(f.x, f.y, 14, 4); if (FX()) rings.push({ x: f.x, y: f.y, born: now, life: 320, r1: 34 });
       if (f.seat === mySeat) { shakeMag = Math.max(shakeMag, 8); msgPerso(f.k === 'toupie' ? '🎯' : '📄', (f.k === 'toupie' ? 'Toupie de ' : 'Boule de papier de ') + nameOf(f.by) + ' !', { bad: true }); }
       else if (f.by === mySeat) { msgPerso('🎯', 'Touché : ' + nameOf(f.seat) + ' tourne !', { color: K.yel }); CALL.push('TOUCHÉ !', colSeat(f.by), now); }
+      if (J.actif() && seatOk(f.by) && f.by !== f.seat) { const v = ps[f.seat], tete = v && v.pos === 1; J.moment(now, f.by, (f.k === 'toupie' ? 'fait tourner ' : 'touche ') + nameOf(f.seat) + (tete ? ', en tête de la course' : '') + (f.k === 'toupie' ? ' avec une toupie' : ' avec une boule de papier'), tete ? 4.5 : 3.5); }
       return;
     }
     if (f.type === 'glisse') {                            // flaque posée : 0 huile, 1 eau (bombe), 2 glace (glaçon)
@@ -799,7 +800,8 @@ export default (function () {
     if (gs === 'over') return fullView;
     let fol = -1;
     const me = mySeat >= 0 ? snap.players[mySeat] : null;
-    if (me && me.playing && me.alive) fol = mySeat; else if (seatOk(snap.lead)) fol = snap.lead;
+    const vd = RL.vedette(now);                           // plus belle action rejouée : on suit celui qui la signe
+    if (vd >= 0) fol = vd; else if (me && me.playing && me.alive) fol = mySeat; else if (seatOk(snap.lead)) fol = snap.lead;
     const v = fol >= 0 && pv ? pv[fol] : null, p = fol >= 0 ? snap.players[fol] : null;
     if (!v || !p) return fullView;
     if (gs === 'countdown') { const k = Math.max(0, Math.min(1, 1 - (snap.count - 0.5) / 3)); return { x: fullView.x + (v.x - fullView.x) * k, y: fullView.y + (v.y - fullView.y) * k, w: ov + (VIEW - ov) * k }; }
@@ -840,6 +842,7 @@ export default (function () {
     if (destroyed) return;
     const now = performance.now(), rf = A.reduceFx ? null : RL.frame(now);
     if (!rf) { if (pendingEnd && (A.reduceFx || !RL.active(now))) finReplay(now); scene(now, null); voileChargement(); return; }
+    if (rf.debut) cam.init = false;                      // nouvelle séquence, autre endroit du circuit : la caméra y saute
     const real = snap; snap = rf.u < 0.5 ? rf.a : rf.b;
     try { scene(now, rf); } finally { snap = real; }
   }
@@ -904,6 +907,7 @@ export default (function () {
         }
         drawCar(ctx, i, v.x, v.y, v.a, { st: p.st, scale: 1 + 0.45 * saut, alpha: p.ph ? (A.reduceFx ? 0.45 : 0.32 + 0.12 * Math.sin(now / 140)) : ghost ? blink : (p.fin && !over ? 0.75 : 1), ghost: ghost || !!p.ph, me: i === mySeat && !over && snap.gs !== 'countdown', brake: p.th < 0 && p.sp > 1, lights, boost: p.sp > 12.5 || !!p.tb, flag: !!p.fin }, now);
         effets(p, v, now);
+        if (rf && RL.vedette(now) === i) dessinerVedette(ctx, v.x, v.y, CAR_L * 0.72, now, colSeat(i));
         if (over && wt >= 0 && p.team === wt) { ctx.save(); ctx.strokeStyle = K.yel; ctx.lineWidth = 3; ctx.globalAlpha = A.reduceFx ? 0.9 : 0.5 + 0.4 * Math.sin(now / 180); ctx.beginPath(); ctx.arc(v.x, v.y, CAR_L, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
       }
       // pastilles de siège : au décompte et 2 s après le départ, ou dès 7 voitures
@@ -1174,7 +1178,7 @@ export default (function () {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
     unlockAudio();
     if (e.repeat) return;
-    if (e.key === ' ' && (pendingEnd || RL.active(performance.now()))) { RL.skip(); return; }
+    if (e.key === ' ' && (pendingEnd || RL.active(performance.now()))) { RL.passer(); return; }
     if (e.key === ' ') { if (snap && (snap.gs === 'lobby' || snap.gs === 'over')) send({ t: 'start' }); else { utiliserObjet(); if (isPlay()) trJ(true); } return; }   // en course : Espace = l'objet (le klaxon est sur H)
     if (e.code === 'KeyH' || e.code === 'KeyK') { klaxon(); return; }
     if (e.code === 'ControlLeft' || e.code === 'ControlRight' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') { if (isPlay()) utiliserObjet(true); return; }   // Ctrl / Maj : objet lancé dans l'autre sens
@@ -1222,7 +1226,7 @@ export default (function () {
     lbBtn.onclick = () => { togglePanel(lbPanel); renderLB(); };
     const helpBtn = $('mmHelp'), helpPanel = $('mmHelpPanel'); if (helpBtn && helpPanel) helpBtn.onclick = () => togglePanel(helpPanel);
     if (premiere) {
-      root.addEventListener('pointerdown', e => { if (pendingEnd || RL.active(performance.now())) { RL.skip(); eatUntil = performance.now() + 700; e.stopPropagation(); } }, true);
+      root.addEventListener('pointerdown', e => { if (pendingEnd || RL.active(performance.now())) { RL.passer(); eatUntil = performance.now() + 700; e.stopPropagation(); } }, true);
       root.addEventListener('click', e => { if (eatUntil && performance.now() < eatUntil) { eatUntil = 0; e.stopPropagation(); e.preventDefault(); } }, true);
       cv.addEventListener('click', () => { unlockAudio(); if (snap && (snap.gs === 'lobby' || snap.gs === 'over')) send({ t: 'start' }); });
       endEl.addEventListener('click', () => { unlockAudio(); send({ t: 'start' }); });

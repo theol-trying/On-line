@@ -18,7 +18,7 @@ import { creerJournal, blocFin } from '../../finpartie.js';
 import { createStreaks, createCallouts, createHitStop, drawFlash, drawDanger as drawDangerVig, drawSeatChip, streakText, readable, hudK } from '../../exploits.js';   // aides visuelles partagées (enchaînements, arrêt sur image, vignette, pastilles)
 import { creerSecteurs } from './secteurs.js';
 import { creerEcho } from '../../echo-virage.js';                 // chevron immédiat du virage enregistré (file de 2 virages côté serveur)
-import { createRalenti } from '../../ralenti.js';                  // ralenti du dernier crash (rejeu des ~1,4 s finales à 0,4×)
+import { createRalenti, dessinerVedette } from '../../ralenti.js';                  // ralenti du dernier crash (rejeu des ~1,4 s finales à 0,4×)
 import { drawPodium, podiumEntries } from '../../podium.js';       // podium canvas de fin de manche (pièce = la moto du jeu)
 import { createEcranFin } from '../../ecran-fin.js';               // fin de manche en plein écran + boutons « ↻ Relancer » / « ⌂ Accueil »
 import { boutonMatch, texteMatch, balleDeMatch, titreFin, pastillesTexte } from '../../match.js';   // match en N manches (bouton GM, chip, balle de match, titre de fin, pastilles)
@@ -162,7 +162,7 @@ export default (function () {
   // Ralenti du dernier crash + podium : RL garde les derniers snapshots ; pendant le rejeu le monde est dessiné d'après eux (ni son, ni fx)
   // et la carte DOM de fin attend (pendingEnd). rpOn : rejeu à l'écran pour cette image ; swapBack : vrai snapshot pendant l'échange ;
   // rpCrash : instant de jeu (ms) où chaque moto tombe dans le rejeu ; pod* : entrées du podium mises en cache.
-  const RL = createRalenti({ keepMs: 3000, windowMs: 1400, slow: 0.4 });
+  const RL = createRalenti({ keepMs: 3000, windowMs: 1400, slow: 0.4, nom: s => pname(s), couleur: s => colSeat(s) });
   let endGrace = -1e9;                              // fin du ralenti (passé ou écoulé) : 350 ms où un appui de plus ne relance pas (double tape)
   let pendingEnd = false, overT0 = 0, rpOn = false, swapBack = null, podSnap = null, podPal = '', podList = null;
   const rpCrash = {};
@@ -173,7 +173,7 @@ export default (function () {
   let dangK = 0, goAt = 0, boostBtnHeld = false, touch = false, minU = 13, hk = 1;   // minU : taille mini d'un texte (unités monde) ≈ 9,5 px CSS ; hk : échelle des blocs HUD
   const rd = b => Math.max(b, minU), chipCol = {}, pnLast = [];   // rd() : texte lisible ; chipCol : couleur de pastille (foncée si le siège est clair) ; pnLast : dernier HTML des cartes
   // Couche « vitrine » : éclairage dynamique, crépuscule, journal de manche (côté client seulement)
-  const LUM = creerLumieres(24), J = creerJournal({ pas: 750 });
+  const LUM = creerLumieres(24), J = creerJournal({ pas: 750, ralenti: RL });
   let duskT = 0, jClock = 0, jLast = 0;                  // jClock : temps de JEU (les pauses ne comptent pas)
   const dist = {}, lastHead = {}, lastKill = {}, phareC = {};
   // intensité des lueurs : pleine en Néon/CRT, discrète sur le sol clair, adoucie en contraste élevé
@@ -284,7 +284,7 @@ export default (function () {
   // Premier Espace / clic / tap pendant le rejeu : il le passe SEUL (renvoie true = l'appui est consommé, ni « Rejouer » ni autre action)
   function skipReplay() {                           // …et un appui qui suit de trop près la fin du ralenti est ignoré aussi (comme Snake)
     const t = performance.now();
-    if (!A.reduceFx && RL.active(t)) { RL.skip(); flushEnd(); endGrace = t; return true; }
+    if (!A.reduceFx && RL.active(t)) { RL.passer(); if (!RL.active(t)) flushEnd(); endGrace = t; return true; }   // le ralenti final passé, il peut rester la plus belle action
     return t - endGrace < 350;
   }
 
@@ -371,7 +371,7 @@ export default (function () {
     if (m.gs === 'over') {                               // dernier survivant : le moment qui clôt la manche
       const surv = m.winner >= 0 ? m.players.filter(p => p.playing && p.alive && p.team === m.winner) : [];
       const best = surv.slice().sort((a, b) => (dist[b.seat] || 0) - (dist[a.seat] || 0))[0];
-      if (best) J.moment(jClock, best.seat, (teamMode ? 'a tenu la grille pour son équipe' : 'dernier·e en ligne') + ((m.shrink | 0) > 0 ? ' dans l’arène refermée' : ''), m.players.filter(p => p.playing).length >= 4 ? 6 : 5);
+      if (best) J.moment(jClock, best.seat, (teamMode ? 'a tenu la grille pour son équipe' : 'dernier·e en ligne') + ((m.shrink | 0) > 0 ? ' dans l’arène refermée' : ''), m.players.filter(p => p.playing).length >= 4 ? 6 : 5, true);
       J.echantillon(jClock, vals, true); J.fin();
     } else J.echantillon(jClock, vals);
   }
@@ -1227,6 +1227,7 @@ export default (function () {
     const now = performance.now(), dtm = Math.min(50, Math.max(4, now - (lastFrame || now - 16.7))), kdt = dtm / 16.7; lastFrame = now;
     const rf = A.reduceFx ? null : RL.frame(now);        // rejeu du dernier crash en cours ? { a, b, u } (jamais modifiés)
     if (!rf && pendingEnd) flushEnd();                   // le rejeu vient de finir : carte de fin, jingle, podium
+    if (rf && rf.debut) { for (const k in rpCrash) delete rpCrash[k]; for (const k in angView) delete angView[k]; }   // deux séquences : chacune part de zéro
     rpOn = !!rf;
     if (!A.reduceFx && !rf && hitStop.frozen(now)) return;      // arrêt sur image 60 ms à chaque élimination : on garde l'image précédente (l'horloge des effets repart normalement ensuite)
     minU = readable(0, cv, ARENA, 9.5); hk = hudK(cv, ARENA);   // taille mini de texte (unités monde) et échelle des blocs HUD, d'après la taille CSS réelle du canvas
@@ -1271,6 +1272,7 @@ export default (function () {
         const ang = viewAngle(p.seat, dx, dy, dtm);
         const h = headPos[p.seat] || (headPos[p.seat] = { x: 0, y: 0, a: 0 }); h.x = hx; h.y = hy; h.a = ang; h.dx = Math.sign(dx); h.dy = Math.sign(dy);
         drawMoto(p, hx, hy, ang, now);
+        if (rf && RL.vedette(now) === p.seat) dessinerVedette(ctx, hx, hy, Math.max(CELL * 1.5, 11), now, colSeat(p.seat));   // plus belle action rejouée : qui la signe
         if (p.boosting && FX && !rf && snap.gs === 'play' && Math.random() < 0.7 * kdt) { const rx = hx - Math.cos(ang) * 2.2 * CELL, ry = hy - Math.sin(ang) * 2.2 * CELL; capPush(embers, { x: rx, y: ry, vx: -Math.cos(ang) * 1.3 + (Math.random() - 0.5) * 0.8, vy: -Math.sin(ang) * 1.3 + (Math.random() - 0.5) * 0.8, col: colSeat(p.seat), born: now, life: 260 + Math.random() * 200 }, 160); }
         if (over && snap.winner >= 0 && p.team === snap.winner) {                                  // vainqueur(s) seulement (rien en cas d'égalité) : auréole pulsée
           ctx.save(); ctx.strokeStyle = colSeat(p.seat); ctx.lineWidth = 2.2; ctx.globalAlpha = FX ? 0.5 + 0.4 * Math.sin(now / 180) : 0.8;
