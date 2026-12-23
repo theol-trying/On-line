@@ -46,6 +46,7 @@ export function createGolf(room) {
   let parcoursSel, longueur, formule, chocs, objets;        // réglages : parcours (0 = hasard, 1..6, 7 = grand mélange), nombre de trous, règle, balles qui se cognent, objets et farces
   let regle;                                                // règle réellement jouée (à un seul joueur : toujours « coups »)
   let liste, ti, H, ht, limite, carteFin, finPrevue, arrivees;   // trous de la manche, indice courant, trou construit, ticks du trou, fin du trou, carte des scores, fin différée, ordre d'arrivée (ou de chute)
+  let modeAvant = 'ffa';                                    // mode d'équipes d'avant « meilleure balle », rendu quand le game master passe à la règle suivante
   let boites, plots, equipe;                                // boîtes 🎁 { x, y, t } · obstacles des farceurs { x, y, fin } (recopiés dans H.plots) · meilleure balle : { x, y, c, t0 } par équipe
   let seatByMid = {};
 
@@ -84,7 +85,7 @@ export function createGolf(room) {
   }
   const match = creerMatch();
   function fullReset() {
-    match.reinit(); players = makePlayers(); gameState = 'lobby'; tick = 0; round = 0; winner = null; fx = []; pend = []; mode = 'ffa'; nteams = 0; nParts = 0; endTick = 0; botCount = 0; botDiff = 1; deaths = 0; seatByMid = {};
+    match.reinit(); players = makePlayers(); gameState = 'lobby'; tick = 0; round = 0; winner = null; fx = []; pend = []; mode = modeAvant = 'ffa'; nteams = 0; nParts = 0; endTick = 0; botCount = 0; botDiff = 1; deaths = 0; seatByMid = {};
     parcoursSel = 0; longueur = 3; formule = 0; regle = 0; chocs = true; objets = true; liste = [0]; ti = 0; H = trouPret(0); ht = 0; limite = TROU_S * TICK_HZ; carteFin = 0; finPrevue = 0; arrivees = 0; boites = []; plots = []; equipe = [];
   }
   const connectedCount = () => players.filter(p => p.member).length;
@@ -116,6 +117,7 @@ export function createGolf(room) {
       const x = 40 + Math.random() * (H.W - 80), y = 40 + Math.random() * (H.L - 80), z = zoneEn(H, x, y, 1650), k = z ? z.k : '';
       if ((k && k !== 'pont' && k !== 'glace' && k !== 'sable') || !degage(x, y, 26) || !(distance(H, x, y, true) < 1e8)) continue;
       if (!H.arene && (Math.hypot(x - H.def.d[0], y - H.def.d[1]) < 85 || Math.hypot(x - h[0], y - h[1]) < 85)) continue;
+      if (H.hm && [0, 0.2, 0.4, 0.6, 0.8, 1].some(u => Math.hypot(x - H.hm.x0 - (H.hm.x1 - H.hm.x0) * u, y - H.hm.y0 - (H.hm.y1 - H.hm.y0) * u) < 65)) continue;   // jamais sur le chemin d'un trou qui se promène
       if (H.p.some(o => Math.hypot(x - o[0], y - o[1]) < o[2] + 26) || boites.some(q => Math.hypot(x - q.x, y - q.y) < 120 * (i > 200 ? 0.6 : 1))) continue;
       boites.push({ x: Math.round(x), y: Math.round(y), t: 0 });
     }
@@ -402,7 +404,7 @@ export function createGolf(room) {
     else if (m.t === 'botdiff') { if (editable()) botDiff = (botDiff + 1) % 3; }
     else if (m.t === 'circuit') { if (editable()) parcoursSel = (parcoursSel + 1) % (PARCOURS.length + 2); }   // hasard → 6 décors → grand mélange
     else if (m.t === 'laps') { if (editable()) longueur = LONGUEURS[(LONGUEURS.indexOf(longueur) + 1) % LONGUEURS.length]; }
-    else if (m.t === 'formule') { if (editable()) { formule = (formule + 1) % REGLES.length; if (formule === MEILLEURE) { const v = validModes(partCount()); if (v.length < 2) formule = 0; else if (!v.includes(mode) || mode === 'ffa') mode = v[1]; } } }   // « meilleure balle » : seulement si des équipes sont possibles
+    else if (m.t === 'formule') { if (editable()) { if (formule === MEILLEURE) mode = modeAvant; formule = (formule + 1) % REGLES.length; if (formule === MEILLEURE) modeAvant = mode; if (formule === MEILLEURE) { const v = validModes(partCount()); if (v.length < 2) formule = 0; else if (!v.includes(mode) || mode === 'ffa') mode = v[1]; } } }   // « meilleure balle » : seulement si des équipes sont possibles
     else if (m.t === 'bonus') { if (editable()) chocs = !chocs; }
     else if (m.t === 'item') { if (editable()) objets = !objets; }
     else if (m.t === 'match') { if (editable()) match.changer(players); }

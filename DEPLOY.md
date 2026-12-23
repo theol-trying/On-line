@@ -7,7 +7,7 @@
 ## Mise en ligne au quotidien (depuis le 28/10/2026)
 
 Un `git push` sur `main` lance `.github/workflows/deploy.yml` : GitHub exécute `npm test` (10 jeux, fins de manche, sons,
-12 circuits, 20 trous de golf), puis appelle le **Deploy Hook** de Render. Des tests en échec = pas de mise en ligne.
+12 circuits, 36 trous et 6 arènes de golf), puis appelle le **Deploy Hook** de Render. Des tests en échec = pas de mise en ligne.
 
 - Secret GitHub **`RENDER_DEPLOY_HOOK`** (dépôt → Settings → Secrets and variables → Actions) = l'URL copiée dans Render →
   Settings → Deploy Hook.

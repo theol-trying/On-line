@@ -87,8 +87,8 @@ tenir à jour quand l'architecture ou les règles d'un jeu changent.
   sens) et se regarde sur `/circuits.html?id=<id>` (options en tête de la page). Un tracé modifié prend `v: n + 1` : les
   records de tour sont rangés par `id@v`, l'ancien record ne vaut plus.
 - **Trous du Mini-golf** : une ligne par trou dans `public/games/golf/parcours.js` (format en tête), puis
-  `node outils/verifier-golf.mjs [n°…]`. `physique.js` est commun au serveur, aux bots et à la ligne de visée : jamais de hasard ni
-  de DOM dedans, sinon la ligne ment.
+  `node outils/verifier-golf.mjs [n°…]` ; pour jouer un trou précis, `GOLF_TROUS=5,11 node server.js`. `physique.js` est commun au serveur,
+  aux bots et à la ligne de visée : jamais de hasard ni de DOM dedans, sinon la ligne ment. Règles et objets : `test/golf.mjs`.
 - **Décors qui changent à chaque manche** (`bornes.js`, `secteurs.js`, `saisons.js`, `scenes.js`, `meteo.js`…) : déduits du numéro de
   manche du snapshot, purement visuels, un fichier par jeu. Sol discret, rien qui ressemble à un objet de jeu ; tout s'éteint avec
   « Réduire les effets » et se simplifie en contraste renforcé.
@@ -96,7 +96,7 @@ tenir à jour quand l'architecture ou les règles d'un jeu changent.
 ## Lancer et tester
 
 ```
-npm test                      # smoke.mjs (10 jeux, vrais clients WebSocket), fins-de-manche.mjs, bomberman-coincement.mjs, salle.mjs, sons.mjs, verifier-circuits.mjs, verifier-golf.mjs — AVANT CHAQUE PUSH
+npm test                      # smoke.mjs (10 jeux, vrais clients WebSocket), fins-de-manche.mjs, bomberman-coincement.mjs, salle.mjs, sons.mjs, golf.mjs, verifier-circuits.mjs, verifier-golf.mjs — AVANT CHAQUE PUSH
 node server.js                # :3000, ou preview_start via .claude/launch.json
 HUB_TRACE=1 node server.js    # journalise chaque diffusion
 ```
