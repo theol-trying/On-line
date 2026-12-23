@@ -1422,3 +1422,19 @@ body.flat.rg-tangage .canvas-wrap canvas{ -webkit-animation:none; animation:none
 .spr span{ margin-right:7px; font-size:17px; } .spr small{ display:block; margin-top:3px; font-size:11.5px; line-height:1.3; font-weight:400; opacity:.8; }
 .spr:disabled, #spFreq .tcj:disabled{ cursor:default; }
 @media (max-width:600px){ #regleBox .rgico{ font-size:34px; } #regleBox b{ font-size:18px; } #regleBox small{ font-size:12.5px; } #regleBox.puce .rgico, #regleBox.puce b{ font-size:12px; } }
+
+/* ===== succès (23/12) : titre et points sur la fiche, annonce d'un succès débloqué ===== */
+.fgros{ margin:16px 0 6px; font-size:19px; color:#fff; } .fgros small{ margin-left:6px; font-size:13px; font-weight:400; color:var(--txt2); }
+.fsucces{ padding:11px 13px 9px; border-radius:12px; border:1px solid rgba(255,207,74,.4); background:rgba(255,207,74,.09); }
+.fsucces > div{ display:-webkit-flex; display:flex; -webkit-align-items:baseline; align-items:baseline; -webkit-justify-content:space-between; justify-content:space-between; font-size:14px; }
+.fsucces b{ font-size:18px; color:#ffe08a; } .fsucces small{ color:var(--txt2); } .fsucces .fbar{ margin:8px 0 6px; } .fsucces .fbar i{ background:#ffcf4a; }
+#succesBox{ position:fixed; left:50%; top:12px; z-index:33; display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center; box-sizing:border-box; width:max-content; max-width:92vw; min-width:260px; padding:10px 20px 11px 14px;
+  border-radius:16px; border:2px solid #b87542; background:#17142a; color:#fff; box-shadow:0 12px 36px rgba(0,0,0,.55); opacity:0; pointer-events:none; cursor:pointer; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none;
+  -webkit-transform:translate(-50%, -30px); transform:translate(-50%, -30px); -webkit-transition:opacity .3s, -webkit-transform .3s; transition:opacity .3s, transform .3s; }
+#succesBox.vu{ opacity:1; pointer-events:auto; -webkit-transform:translate(-50%, 0); transform:translate(-50%, 0); }
+body.playing.dock #succesBox{ left:auto; right:var(--gap); top:auto; bottom:var(--gap); width:var(--sidew,260px); min-width:0; -webkit-transform:translate(0, 30px); transform:translate(0, 30px); }   /* grand écran : dans la colonne des joueurs, loin des boutons de fin */
+body.playing.dock #succesBox.vu{ -webkit-transform:none; transform:none; }
+#succesBox.argent{ border-color:#c9d3e4; } #succesBox.or{ border-color:#ffcf4a; box-shadow:0 0 0 3px rgba(255,207,74,.22), 0 12px 36px rgba(0,0,0,.55); }
+#succesBox .sbe{ margin-right:13px; font-size:36px; line-height:1; } #succesBox small{ display:block; font-size:11.5px; color:#ffd76b; } #succesBox em{ font-style:normal; color:#b9bdd8; }
+#succesBox b{ display:block; margin:1px 0; font-size:18px; line-height:1.2; } #succesBox div span{ font-size:13px; color:#c6cae2; }
+body.flat #succesBox{ -webkit-transition:opacity .2s; transition:opacity .2s; }

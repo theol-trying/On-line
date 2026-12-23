@@ -2,7 +2,7 @@
 // gestion des panneaux modaux, et délégation du rendu/inputs au module du jeu actif (games/<id>/client.js).
 import { initJoystick, joystickPour } from './joystick.js';   // manette tactile des 5 jeux (téléphone)
 import { creerVitrine } from './vitrine.js';                  // accueil : les 6 jeux en cartes animées
-import { ficheHtml } from './fiche.js';                         // fiche joueur : statistiques, badges, records de tour
+import { ficheHtml, niveaux, nouveaux } from './fiche.js';                         // fiche joueur : statistiques, badges, records de tour
 import { quitterFin } from './ecran-fin.js';
 import { creerAnnonce } from './surprise.js';                 // règle surprise de la manche : annonce, pastille
 import { REGLES } from './regles.js';
@@ -202,7 +202,7 @@ if (globalBtn) globalBtn.onclick = () => { togglePanel(globalPanel); renderGloba
 function renderGlobal() {
   if (!globalBody) return;
   const agg = Object.create(null);                 // indexé par pseudo : aucune clé héritée
-  for (const gid in boards) if (gid !== 'pronos') for (const e of (boards[gid] || [])) {
+  for (const gid in boards) if (gid !== 'pronos' && gid !== 'succes') for (const e of (boards[gid] || [])) {
     const a = agg[e.name] || (agg[e.name] = { name: e.name, games: 0, wins: 0, kills: 0, jeux: 0 });
     a.games += e.games || 0; a.wins += e.wins || 0; a.kills += e.kills || 0; a.jeux++;
   }
@@ -629,12 +629,43 @@ function ouvrirFiche(nom) {
 }
 if (ficheRetour) ficheRetour.onclick = () => { const p = ficheAvant; ficheAvant = null; closePanels(); if (p) { p.classList.remove('hidden'); scrim.classList.remove('hidden'); } };
 const ficheBtn = document.getElementById('ficheBtn');
-if (ficheBtn) ficheBtn.onclick = () => { if (myName) ouvrirFiche(myName); else { note('👤 Choisis d\'abord un pseudo : ta fiche est rangée dessous'); const n = document.getElementById('name'); if (n) n.focus(); } };
+if (ficheBtn) ficheBtn.onclick = () => { if (myName) ouvrirFiche(myName); else { note('👤 Choisis d\'abord un pseudo : ta fiche est rangée dessous'); if (nameInput) nameInput.focus(); } };
 document.addEventListener('click', e => {
   const el = e.target.closest ? e.target.closest('.lbn, .dn, .rdy[data-n]') : null; if (!el) return;
   const nom = el.getAttribute('data-n') || el.textContent.trim();                                    // les classements des jeux n'écrivent que le pseudo dans .lbn
   if (nom && Object.keys(boards).some(g => (boards[g] || []).some(x => x.name === nom))) ouvrirFiche(nom);
 });
+
+/* ---------- succès débloqués (23/12) : comparés d'une fin de manche à l'autre, annoncés une fois la carte de fin affichée ---------- */
+const succesBox = document.getElementById('succesBox');
+const succesRef = Object.create(null); let succesT = 0, finVueAt = -1e9, succesFile = [], succesEnCours = false;
+function verifSucces() {                                    // appelée 0,9 s après le dernier classement reçu (il en arrive plusieurs à la fois)
+  const frais = performance.now() - finVueAt < 45000;       // hors fin de manche (connexion, relecture de la sauvegarde) : on note sans rien annoncer
+  const noms = roomPlayers.map(p => p.name).filter((n, i, t) => n && t.indexOf(n) === i);
+  if (myName && noms.indexOf(myName) < 0) noms.push(myName);
+  let autres = 0;
+  noms.forEach(nom => {
+    const avant = succesRef[nom], n = niveaux(nom, boards, gamesMeta); succesRef[nom] = n;
+    if (!avant || !frais) return;
+    const l = nouveaux(avant, n); if (!l.length || l.length > 8) return;
+    if (nom === myName) { succesFile = succesFile.concat(l); montrerSucces(performance.now()); }
+    else if (autres++ < 3) quandCarte(performance.now(), () => note('🏅 ' + nom + ' : ' + l.slice(0, 2).map(b => b.e + ' ' + b.n).join(', ') + (l.length > 2 ? '…' : '')));
+  });
+}
+function quandCarte(t0, fn) {                              // pas pendant le ralenti ni la plus belle action : on attend la carte de fin (15 s au plus)
+  if (document.body.classList.contains('fin') && !document.querySelector('.endscreen:not(.hidden) .efBtns') && performance.now() - t0 < 15000) setTimeout(() => quandCarte(t0, fn), 300); else fn();
+}
+function montrerSucces(t0) {
+  if (succesEnCours || !succesFile.length || !succesBox) return;
+  succesEnCours = true;
+  quandCarte(t0, () => {
+    const b = succesFile.shift(), reste = succesFile.length;
+    succesBox.className = b.m; succesBox.innerHTML = '<span class="sbe">' + b.e + '</span><div><small>' + (b.secret ? '🤫 Succès secret débloqué' : 'Succès débloqué · ' + b.m) + (reste ? ' <em>+' + reste + '</em>' : '') + '</small><b>' + esc(b.n) + '</b><span>' + esc(b.d) + '</span></div>';
+    void succesBox.offsetWidth; succesBox.classList.add('vu');
+    setTimeout(() => { succesBox.classList.remove('vu'); setTimeout(() => { succesEnCours = false; montrerSucces(performance.now()); }, 350); }, succesFile.length > 2 ? 2200 : 3800);
+  });
+}
+if (succesBox) succesBox.onclick = () => { if (myName) ouvrirFiche(myName); };
 
 function avatarHtml(name, cls) {          // HTML sûr : l'image n'est acceptée qu'en base64 strict
   const a = name && avatars[name];
@@ -914,6 +945,7 @@ function connect() {
       if (modReady && modId === g) { if (mod.onMessage) mod.onMessage(m.m); } else pfor(g).msgs.push(m.m);
     } else if (m.t === 'lb') {
       boards[m.g] = m.board || [];                  // mémorise pour le classement global cross-jeux
+      clearTimeout(succesT); succesT = setTimeout(verifSucces, 900);
       if (modReady && modId === m.g) { if (mod.onLb) mod.onLb({ board: m.board || [], history: m.history || [] }); } else pfor(m.g).lb = { board: m.board || [], history: m.history || [] };
     } else if (m.t === 'absent') {
       etatAbsent = m.etat | 0; absentFin = etatAbsent === 1 && m.dans ? performance.now() + m.dans * 1000 : 0; renderAbsent();
@@ -994,6 +1026,7 @@ function connect() {
       stateCache[g] = s;
       const prevGs = lastGs[g];
       if (s.gs === 'over' && typeof s.winner === 'number' && s.winner >= 0 && lastGs[g] !== 'over') fireConfetti(g);  // 🎉 victoire (pas une égalité), célébration à l'identité du jeu
+      if (s.gs === 'over' && prevGs !== 'over') finVueAt = performance.now();
       lastGs[g] = s.gs;
       if (g === activeId && prevGs !== s.gs) {
         marquerAbsents(); majTourDans();

@@ -285,7 +285,7 @@ function fusionEntree(a, b) {
     }
     if (typeof y !== 'number') { if (x === undefined || x === null) a[k] = y; continue; }
     if (typeof x !== 'number') a[k] = y;
-    else if (/^(best|most)/.test(k)) a[k] = Math.max(x, y);
+    else if (/^(best|most|suite|pertes|dern)/.test(k)) a[k] = Math.max(x, y);
     else if (/^(fastest|fewest)/.test(k)) a[k] = Math.min(x, y);
     else a[k] = x + y;
   }

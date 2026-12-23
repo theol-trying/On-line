@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { attachWebSocket, wsFrame } from './ws.js';
 import { lbMsg, dirtyGames, anyDirty, clearDirty, reset, getAvatar, setAvatar, dailyMsg, dailyChanged, resetDaily, board, save, markDirty } from './leaderboard.js';
 import { creerSurprise, inverser } from './games/surprise.js';
+import { bilan, compter, tournoi } from './games/succes.js';
 import { creerPronos } from './games/pronos.js';
 import pong from './games/pong/server.js';
 import tron from './games/tron/server.js';
@@ -340,6 +341,22 @@ function finPronos(snap) {
   room.broadcast({ t: 'pronos', res: res.map(({ n, ok, pts }) => ({ n, ok, pts })) });
 }
 
+// Succès (games/succes.js) : un classement à part, « succes », que la fiche joueur lit avec les autres. Le mode triche ne débloque rien.
+const entreeSucces = nom => { const b = board('succes'); return (own(b, nom) && b[nom]) || (b[nom] = { name: nom }); };
+function finSucces(snap) {
+  let ch = false;
+  for (const m of members) {
+    const q = m.role === 'player' && m.name && !m.triche ? bilan(snap, m.siege, activeId, room.regle, Date.now()) : null;
+    if (q) { compter(entreeSucces(m.name), q); ch = true; }
+  }
+  if (ch) { markDirty('succes'); save(); }
+}
+function finTournoi() {                                    // au moins deux inscrits ; premiers ex æquo : tous vainqueurs
+  const l = tour.lignes.filter(x => x.nom); if (tour.lignes.length < 2 || !l.length) return;
+  const max = Math.max(...tour.lignes.map(x => x.pts)); for (const x of l) tournoi(entreeSucces(x.nom), x.pts === max);
+  markDirty('succes'); save();
+}
+
 function pick(id) {
   // own() : GAMES['constructor'] renvoyait la fonction Object (clé héritée) → TypeError hors filet → processus mort
   if (typeof id !== 'string' || !own(GAMES, id) || id === activeId) return;
@@ -431,13 +448,13 @@ function step() {
   }
   gsCour = snap ? snap.gs : null;
   const finDeManche = !wasIdle && idleNow;
-  if (finDeManche && snap && snap.gs === 'over') { finT = Date.now(); finPronos(snap); }   // garde de 2 s : vraie fin de manche seulement (pas un abandon)
+  if (finDeManche && snap && snap.gs === 'over') { finT = Date.now(); finPronos(snap); finSucces(snap); }   // garde de 2 s : vraie fin de manche seulement (pas un abandon)
   else if (finDeManche && tour) armerDepart();                          // manche de tournoi abandonnée : elle sera rejouée
   if (tour && finDeManche && snap && snap.gs === 'over') {                         // manche de tournoi terminée : points selon le classement (bots exclus)
     compterManche(snap);
     tour.idx++;
     if (tour.idx >= tour.order.length) {                                           // tournoi fini : podium chez tous, puis on libère
-      room.broadcast({ t: 'tour', on: false, done: true, scores: scoresTour() });
+      room.broadcast({ t: 'tour', on: false, done: true, scores: scoresTour() }); finTournoi();
       tour = null;
     } else { tour.wait = Math.max(30, Math.round(curHz * 11 * VITE)); room.broadcast(tourMsg()); }   // ~11 s : ralenti final, plus belle action (~8 s à eux deux), puis la carte de fin
   }
@@ -678,7 +695,7 @@ function wire(member) {                          // (re)branche les handlers d'u
       room.send(member, { t: 'triche', on: member.triche });
     } else if (m.t === 'adminreset') {
       const KEY = process.env.ADMIN_KEY;            // réinitialisation de TOUS les classements (réservée au détenteur de la clé admin)
-      if (KEY && typeof m.key === 'string' && m.key === KEY) { for (const meta of META) reset(meta.id); reset('pronos'); resetDaily(); }  // reset marque dirty → step() rediffuse les classements vides à tous (le global et le défi du jour se recalculent)
+      if (KEY && typeof m.key === 'string' && m.key === KEY) { for (const meta of META) reset(meta.id); reset('pronos'); reset('succes'); resetDaily(); }  // reset marque dirty → step() rediffuse les classements vides à tous (le global et le défi du jour se recalculent)
     } else if (m.t === 'emote') {
       if (typeof m.e === 'string' && EMOTES.has(m.e) && Date.now() - (member.lastEmote || 0) > 700) { member.lastEmote = Date.now(); room.broadcast({ t: 'emote', id: member.id, name: member.name, e: m.e }); } // émote de la liste, diffusée à tous (anti-spam 700 ms)
     } else if (m.t === 'daytoggle') {
@@ -738,7 +755,7 @@ function accueillir(member, conn) {
   if (game) garde('arrivée', () => joinGame(member));  // onJoin idempotent : une reprise retrouve son siège (welcome)
   sendAvatars(conn);
   for (const meta of META) conn.send(lbMsg(meta.id)); // tous les classements (sinon vides au changement de jeu sans recharger)
-  conn.send(lbMsg('pronos'));
+  conn.send(lbMsg('pronos')); conn.send(lbMsg('succes'));
   if (tour) conn.send(JSON.stringify(tourMsg()));     // tournoi en cours : resynchronise le bandeau
   conn.send(dailyMsg());                              // classement du jour
   if (chatLog.length) conn.send(JSON.stringify({ t: 'chatlog', log: chatLog }));   // contexte du mini-chat
