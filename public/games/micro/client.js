@@ -31,6 +31,7 @@ import { lumiere, creerLumieres } from '../../lumiere.js';
 import { crepuscule, creerDuel } from '../../crepuscule.js';
 import { creerJournal, blocFin } from '../../finpartie.js';
 import { createRalenti, dessinerVedette } from '../../ralenti.js';
+import { creerNoir } from '../../surprise.js';                    // règle surprise « Dans le noir »
 import { drawPodium, podiumEntries } from '../../podium.js';
 import { createStreaks, streakText, createCallouts, createHitStop, drawFlash, drawDanger, drawSeatChip, readable, hudK } from '../../exploits.js';
 import { createEcranFin } from '../../ecran-fin.js';
@@ -93,7 +94,7 @@ export default (function () {
   const puffs = [], drops = [], sparks = [], flyers = [], rings = [];
   let shakeMag = 0, rafId = 0, destroyed = false, resizeH = null, actx = null, lastFrame = 0, duskV = 0;
   const RL = createRalenti({ keepMs: 3200, windowMs: 1500, slow: 0.4, nom: s => nameOf(s), couleur: s => colSeat(s) });
-  const LUM = creerLumieres(24), J = creerJournal({ pas: 500, ralenti: RL });
+  const LUM = creerLumieres(24), J = creerJournal({ pas: 500, ralenti: RL }), NOIR = creerNoir();
   let jRound = -1, jLast = -1e9;
   const NOMUSIC = { start() {}, stop() {}, setIntensity() {}, sting() {}, dispose() {} };
   let music = NOMUSIC;
@@ -792,6 +793,7 @@ export default (function () {
   }
 
   // ───────────────────────── caméra ─────────────────────────
+  const vueU = () => VIEW * (snap && snap.surp === 'petit' ? 1.75 : snap && snap.surp === 'geant' ? 0.6 : 1);   // règle surprise : vu de très haut, ou de tout près
   function camCible(now, pv) {
     const ov = Math.max(C.w, C.h) + 80, fullView = { x: C.w / 2, y: C.h / 2, w: ov };
     if (!snap || snap.gs === 'lobby') return fullView;
@@ -804,9 +806,9 @@ export default (function () {
     if (vd >= 0) fol = vd; else if (me && me.playing && me.alive) fol = mySeat; else if (seatOk(snap.lead)) fol = snap.lead;
     const v = fol >= 0 && pv ? pv[fol] : null, p = fol >= 0 ? snap.players[fol] : null;
     if (!v || !p) return fullView;
-    if (gs === 'countdown') { const k = Math.max(0, Math.min(1, 1 - (snap.count - 0.5) / 3)); return { x: fullView.x + (v.x - fullView.x) * k, y: fullView.y + (v.y - fullView.y) * k, w: ov + (VIEW - ov) * k }; }
+    if (gs === 'countdown') { const k = Math.max(0, Math.min(1, 1 - (snap.count - 0.5) / 3)); return { x: fullView.x + (v.x - fullView.x) * k, y: fullView.y + (v.y - fullView.y) * k, w: ov + (vueU() - ov) * k }; }
     const sp = p.sp || 0, la = 10;
-    return { x: v.x + Math.cos(v.a) * sp * la, y: v.y + Math.sin(v.a) * sp * la, w: VIEW * (1 + 0.06 * Math.min(1, sp / 11)) };
+    return { x: v.x + Math.cos(v.a) * sp * la, y: v.y + Math.sin(v.a) * sp * la, w: vueU() * (1 + 0.06 * Math.min(1, sp / 11)) };
   }
   function bougerCam(t, dtm) {
     if (!cam.init) { cam.x = t.x; cam.y = t.y; cam.w = t.w; cam.init = true; return; }
@@ -928,6 +930,10 @@ export default (function () {
     if (snap && snap.formule === 'elim' && snap.cam && (snap.gs === 'play' || snap.gs === 'paused')) {
       const c0 = snap.cam; ctx.save(); ctx.strokeStyle = 'rgba(255,210,58,0.75)'; ctx.lineWidth = 4 / ws * 1.2; ctx.setLineDash([16, 12]); ctx.lineDashOffset = A.reduceFx ? 0 : -now / 40;
       ctx.strokeRect(c0[0] - c0[2], c0[1] - c0[2], c0[2] * 2, c0[2] * 2); ctx.setLineDash([]); ctx.restore();
+    }
+    if (snap && snap.surp === 'noir') {                       // règle surprise « Dans le noir » : les phares de ma voiture
+      const m = mySeat >= 0 ? snap.players[mySeat] : null, v = m && m.playing && m.alive && pv ? pv[mySeat] : null, w = cam.w * 1.1;
+      NOIR(ctx, cam.x - w / 2, cam.y - w / 2, w, w, snap, rf, now, v ? [[v.x, v.y, 95], [v.x + Math.cos(v.a) * 95, v.y + Math.sin(v.a) * 95, 115], [v.x + Math.cos(v.a) * 185, v.y + Math.sin(v.a) * 185, 105]] : null, A.reduceFx);
     }
     // HUD (repère écran : HUDW × HUDW)
     ctx.setTransform(hs, 0, 0, hs, 0, 0);

@@ -3,12 +3,14 @@ import { ARENA as ARENA0, TANK_R, SHELL_R, BLK, G as G0, DECORS } from '../../pu
 // Arène dimensionnée au nombre de participants : la taille des BLOCS ne change pas (les tanks gardent
 // leur taille relative), c'est le NOMBRE de blocs qui augmente. Le client reçoit `ag` et se recale.
 let G = G0, ARENA = ARENA0;
-function setGridT(n) {
+function setGridT(n, z = 1) {
   G = G0 + 2 * Math.max(0, Math.min(3, Math.ceil((n - 4) / 2)));   // ≤4 j : 15 · 5-6 j : 17 · 7-8 j : 19 · 9-10 j : 21 (impair = vrai centre)
+  if (z !== 1) G = 1 + 2 * Math.round((G * z - 1) / 2);            // règle surprise « tout petit » (15 → 21) ou « géants » (15 → 11), toujours impair
   ARENA = G * BLK;
 }
 import { board, pushHistory, save, markDirty, reset, bumpDaily } from '../../leaderboard.js';
 import { classerManche } from '../fin-manche.js';
+import { tailleRegle } from '../../public/regles.js';
 import { creerMatch } from '../match.js';
 import { dailyRng } from '../../dayseed.js';
 
@@ -172,6 +174,7 @@ export function createTank(room) {
 
   function startGame() {
     if (!editable() || !canStart()) return;
+    surp = room.regle || '';                           // règle surprise de cette manche (public/regles.js)
     for (const p of players) { p.playing = false; p.bot = false; p.alive = false; p.place = 0; p.kills = 0; }   // fantôme : siège hors nouvelle manche remis à zéro
     if (botCount > maxBots()) botCount = maxBots();
     const parts = players.filter(p => p.member);
@@ -182,7 +185,7 @@ export function createTank(room) {
     if (!validModes(N).includes(mode)) mode = 'ffa';
     nteams = numTeamsFor(mode, N);
     match.debutManche(players);                        // match gagné (ou cible changée) : scores remis à 0 avant cette manche
-    setGridT(N); SPAWNS = spawnsFor(N);          // arène + départs dimensionnés AVANT la génération (buildArena réalloue `blocks`)
+    setGridT(N, tailleRegle(surp)); SPAWNS = spawnsFor(N);          // arène + départs dimensionnés AVANT la génération (buildArena réalloue `blocks`)
     buildArena(parts);
     if (!decorSel) decor = (decor + 1 + Math.floor(Math.random() * (DECORS.length - 1))) % DECORS.length;   // au hasard, jamais deux fois de suite le même
     nParts = N; deaths = 0; endTick = 0; winner = null; fx = []; shells = []; mines = []; pickups = [];
@@ -670,8 +673,9 @@ export function createTank(room) {
     while (queue.length) { const b = queue.shift(); if (b.dead) continue; b.dead = true; explode(b.x, b.y, killer); for (const o of barrels) if (!o.dead && (o.x - b.x) ** 2 + (o.y - b.y) ** 2 < BARREL_CHAIN * BARREL_CHAIN) queue.push(o); }
     barrels = barrels.filter(b => !b.dead);
   }
+  let surp = '';                                      // règle surprise de la manche
   function spawnPU() {
-    if (pickups.length >= MAX_PU) return;
+    if (pickups.length >= (surp === 'bonus' ? 14 : MAX_PU)) return;
     for (let t = 0; t < 14; t++) {
       const gx = 1 + Math.floor(Math.random() * (G - 2)), gy = 1 + Math.floor(Math.random() * (G - 2));
       if (blocks[bidx(gx, gy)] !== 0) continue;
@@ -693,7 +697,7 @@ export function createTank(room) {
       if (!active(p)) continue;
       for (let i = pickups.length - 1; i >= 0; i--) { const k = pickups[i]; if ((p.x - k.x) ** 2 + (p.y - k.y) ** 2 < (TANK_R + PU_R) ** 2) { applyPU(p, k.type); pickups.splice(i, 1); fx.push({ type: 'pickup', x: k.x, y: k.y, kind: k.type, seat: p.seat }); } }
     }
-    if (tick % PU_EVERY === 0) spawnPU();
+    if (tick % (surp === 'bonus' ? TICK_HZ * 0.8 : PU_EVERY) === 0) spawnPU();
     // mines
     for (let i = mines.length - 1; i >= 0; i--) {
       const mn = mines[i]; if (tick < mn.arm) continue;

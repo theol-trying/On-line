@@ -48,7 +48,9 @@ export function createGolf(room) {
   let liste, ti, H, ht, limite, carteFin, finPrevue, arrivees;   // trous de la manche, indice courant, trou construit, ticks du trou, fin du trou, carte des scores, fin différée, ordre d'arrivée (ou de chute)
   let modeAvant = 'ffa';                                    // mode d'équipes d'avant « meilleure balle », rendu quand le game master passe à la règle suivante
   let boites, plots, equipe;                                // boîtes 🎁 { x, y, t } · obstacles des farceurs { x, y, fin } (recopiés dans H.plots) · meilleure balle : { x, y, c, t0 } par équipe
-  let seatByMid = {};
+  let seatByMid = {}, surp = '';                            // surp : règle surprise de la manche (public/regles.js)
+  const maBase = () => surp === 'petit' ? M_RETRECI : surp === 'glace' ? M_SAVON : 0;                     // trou minuscule, sol savonneux : le malus existant, à chaque coup, pour tout le monde
+  const balle = (x, y) => { const b = balleNeuve(x, y); if (surp === 'geant') b.gea = true; return b; };
 
   function lbEntry(name) {
     const b = board(GID);
@@ -69,7 +71,7 @@ export function createGolf(room) {
   }
   // Records d'un trou : le moins de coups (rc) et le temps le plus court (rs), par joueur. Jamais avec un objet, un bot, la triche ou l'équipe.
   function noterRecord(p) {
-    if (regle === MEILLEURE || regle === BATAILLE || p.aide || p.bot || !p.member || !p.name || triche(p)) return;
+    if (surp === 'geant' || surp === 'glace' || regle === MEILLEURE || regle === BATAILLE || p.aide || p.bot || !p.member || !p.name || triche(p)) return;
     const k = cleTrou(liste[ti]), sec = r1(ht / TICK_HZ), b = board(GID), lire = (e, c) => (e && e[c] && typeof e[c] === 'object' && Object.hasOwn(e[c], k) && e[c][k] > 0 ? e[c][k] : 0);
     let mc = 0, ms = 0; for (const n in b) if (Object.hasOwn(b, n)) { const c = lire(b[n], 'rc'), t = lire(b[n], 'rs'); if (c && (!mc || c < mc)) mc = c; if (t && (!ms || t < ms)) ms = t; }
     const e = lbEntry(p.name); for (const c of ['rc', 'rs']) if (!e[c] || typeof e[c] !== 'object') e[c] = {};
@@ -112,7 +114,7 @@ export function createGolf(room) {
   }
   const degage = (x, y, m) => dansPoly(H.bord, x, y) && !dansIlot(H, x, y) && [0, 1, 2, 3, 4, 5, 6, 7].every(k => { const a = k * Math.PI / 4, u = x + Math.cos(a) * m, v = y + Math.sin(a) * m; return dansPoly(H.bord, u, v) && !dansIlot(H, u, v); });
   function placerBoites() {
-    boites = []; if (!objets) return; const n = H.def.grand ? 7 : Math.min(5, 3 + Math.floor(enLice().length / 4)), h = H.h;
+    const pluie = surp === 'bonus'; boites = []; if (!objets && !pluie) return; const n = (H.def.grand ? 7 : Math.min(5, 3 + Math.floor(enLice().length / 4))) * (pluie ? 2 : 1), h = H.h;
     for (let i = 0; i < 400 && boites.length < n; i++) {
       const x = 40 + Math.random() * (H.W - 80), y = 40 + Math.random() * (H.L - 80), z = zoneEn(H, x, y, 1650), k = z ? z.k : '';
       if ((k && k !== 'pont' && k !== 'glace' && k !== 'sable') || !degage(x, y, 26) || !(distance(H, x, y, true) < 1e8)) continue;
@@ -127,7 +129,7 @@ export function createGolf(room) {
     const L = enLice(), dec = Math.random() * 6.2832;
     L.forEach((p, k) => {
       const a = dec + k * 6.2832 / L.length, x = H.arene ? 420 + Math.cos(a) * H.def.ds : H.def.d[0], y = H.arene ? 420 + Math.sin(a) * H.def.ds : H.def.d[1];
-      p.b = balleNeuve(x, y); p.sx = x; p.sy = y; p.st = 0; p.c = 0; p.fantome = !H.arene; p.plouf = 0; p.gratuit = false; p.ia = null; p.arm = -1; p.ma = p.maN = 0; p.ven = null; p.aide = false; p.avant = null; p.dern = -1; p.dernT = 0; p.fin = 0;
+      p.b = balle(x, y); p.sx = x; p.sy = y; p.st = 0; p.c = 0; p.fantome = !H.arene; p.plouf = 0; p.gratuit = false; p.ia = null; p.arm = -1; p.ma = maBase(); p.maN = 0; p.ven = null; p.aide = false; p.avant = null; p.dern = -1; p.dernT = 0; p.fin = 0;
     });
     for (const p of players) { p.fa = [0, 0]; p.faT = 0; if (p.playing && !p.alive && p.out && p.member) farceur(p); }
     if (regle === MEILLEURE) for (const t of equipes()) equipe[t] = { x: H.def.d[0], y: H.def.d[1], c: 0, t0: 0 };
@@ -135,6 +137,7 @@ export function createGolf(room) {
   }
   function startGame() {
     if (!editable() || !canStart()) return;
+    surp = room.regle || '';                           // règle surprise de cette manche (public/regles.js)
     for (const p of players) { p.playing = false; p.bot = false; p.alive = false; }
     match.debutManche(players);
     const parts = players.filter(p => p.member); let b = botCount;
@@ -191,9 +194,9 @@ export function createGolf(room) {
   // effets du prochain coup : bonus armé + malus subis (bot : le vent n'est pas « vu », il le subit comme un humain)
   function effets(p, bot) {
     const e = {}, a = p.arm; if (a === O_SUPER) e.sup = true; else if (a === O_COLLE) e.col = true; else if (a === O_FANTOME) e.fan = true; else if (a === O_GEANTE) e.gea = true; else if (a === O_AIMANT) e.aim = true;
-    if (p.ma & M_RETRECI) e.hr = 0.55; if (p.ma & M_SAVON) e.sav = true; if ((p.ma & M_VENT) && p.ven && !bot) e.ven = p.ven; return e;
+    if (surp === 'geant') e.gea = true; if (p.ma & M_RETRECI) e.hr = 0.55; if (p.ma & M_SAVON) e.sav = true; if ((p.ma & M_VENT) && p.ven && !bot) e.ven = p.ven; return e;
   }
-  function finCoup(p) { effacerEffets(p.b); p.arm = -1; p.ma = p.maN; p.maN = 0; }        // le coup est joué : ses effets s'éteignent, les malus reçus pendant qu'elle roulait attendent le suivant
+  function finCoup(p) { effacerEffets(p.b); if (surp === 'geant') p.b.gea = true; p.arm = -1; p.ma = p.maN | maBase(); p.maN = 0; }        // le coup est joué : ses effets s'éteignent, les malus reçus pendant qu'elle roulait attendent le suivant
   function tirer(p, a, f, lob) {
     if (!p.playing || !p.alive || p.st !== 0 || !p.b.repos || carteFin || finPrevue || (!H.arene && p.c >= MAXC)) return false;
     p.avant = { x: p.b.x, y: p.b.y, c: p.c }; p.sx = p.b.x; p.sy = p.b.y; if (lob) { a += gauss() * LOB_ANG; f = Math.max(0.02, Math.min(1, f * (1 + gauss() * LOB_FORCE))); }
@@ -223,7 +226,7 @@ export function createGolf(room) {
       if (ev.tuyau) fx.push({ type: 'tuyau', x: ev.tuyau[0], y: ev.tuyau[1], x2: x, y2: y, seat: p.seat });
       if (ev.eau || p.b.perdue) { if (H.arene) { p.st = 2; tombes.push(p); } else plouf(p, ev.eau || 'eau'); continue; }
       if (ev.trou || p.b.dedans) { if (regle === MEILLEURE) equipeRentree(p); else sortir(p, true); continue; }
-      if (!(p.b.z > 24) && p.ob < 0) for (const q of boites) if (!q.t && Math.hypot(q.x - p.b.x, q.y - p.b.y) < RAMASSE + rayon(p.b) - BR) { q.t = ht + BOITE_TICKS; p.ob = tirerObjet(p); fx.push({ type: 'boite', x: q.x, y: q.y, seat: p.seat, o: p.ob }); break; }
+      if (!(p.b.z > 24) && p.ob < 0) for (const q of boites) if (!q.t && Math.hypot(q.x - p.b.x, q.y - p.b.y) < RAMASSE + rayon(p.b) - BR) { q.t = ht + (surp === 'bonus' ? 2 * TICK_HZ : BOITE_TICKS); p.ob = tirerObjet(p); fx.push({ type: 'boite', x: q.x, y: q.y, seat: p.seat, o: p.ob }); break; }
       if (p.b.repos) { if (p.st === 1) { if (regle === MEILLEURE) { p.st = 4; p.nulle = false; } else p.st = 0; p.gratuit = false; finCoup(p); if (p.st === 0 && !H.arene && p.c >= MAXC) sortir(p, false); } } else if (p.st === 0) p.st = 1;   // poussée par un mobile ou un choc
     }
     if (chocs || H.arene) for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {      // balles qui se cognent (une géante pèse 4 fois plus)
@@ -266,7 +269,7 @@ export function createGolf(room) {
       if (mvt || (att.length < M.length && ht - E.t0 < ATTENTE_TICKS)) continue;           // on attend les équipiers, 10 s au plus
       let best = null, md = 1e9; for (const p of att) if (!p.nulle) { const d = distance(H, p.b.x, p.b.y, ht < H.ouv); if (d < md) { md = d; best = p; } }
       if (best) { E.x = best.b.x; E.y = best.b.y; } E.c++; E.t0 = 0;
-      for (const p of M) { p.b = balleNeuve(E.x, E.y); p.sx = E.x; p.sy = E.y; p.c = E.c; p.st = 0; p.nulle = false; p.ia = null; p.fantome = false; }
+      for (const p of M) { p.b = balle(E.x, E.y); p.sx = E.x; p.sy = E.y; p.c = E.c; p.st = 0; p.nulle = false; p.ia = null; p.fantome = false; }
       fx.push({ type: 'meilleure', x: r1(E.x), y: r1(E.y), team: t, seat: best ? best.seat : -1 });
       if (E.c >= MAXC) for (const p of M) sortir(p, false);
     }
@@ -282,7 +285,7 @@ export function createGolf(room) {
   function utiliser(p) {
     const o = p.ob; if (o < 0 || !enJeu() || !p.playing || !p.alive || p.st === 2) return false; const non = () => { pend.push({ type: 'refus', seat: p.seat, o }); return false; };
     if (o === O_ANNULE) {
-      if (p.st !== 0 || !p.avant || p.c <= p.avant.c) return non(); const x = p.b.x, y = p.b.y; p.b = balleNeuve(p.avant.x, p.avant.y); p.sx = p.b.x; p.sy = p.b.y; p.c = p.avant.c; p.avant = null; p.ia = null;
+      if (p.st !== 0 || !p.avant || p.c <= p.avant.c) return non(); const x = p.b.x, y = p.b.y; p.b = balle(p.avant.x, p.avant.y); p.sx = p.b.x; p.sy = p.b.y; p.c = p.avant.c; p.avant = null; p.ia = null;
       pend.push({ type: 'annule', x: r1(x), y: r1(y), x2: r1(p.b.x), y2: r1(p.b.y), seat: p.seat });
     } else if (OBJETS[o].k === 'bonus') { if (p.arm >= 0) return non(); p.arm = o; p.ia = null; pend.push({ type: 'arme', x: r1(p.b.x), y: r1(p.b.y), seat: p.seat, o }); }
     else {
@@ -422,6 +425,6 @@ export function createGolf(room) {
     if (!p.playing || !enPartie()) return;
     if (p.alive) quitter(p); apresDepart();
   }
-  return { onJoin, onLeave, onRename, onMessage, onKick, onAbsent, tick: tick_, isIdle: editable };
+  return { onJoin, onLeave, onRename, onMessage, onKick, onAbsent, sansRegles: () => formule === BATAILLE ? ['petit'] : [], tick: tick_, isIdle: editable };
 }
 export default { meta: { id: GID, name: 'Mini-golf', min: 1, max: 10, tickHz: TICK_HZ, desc: 'Tout le monde putte en même temps : 36 trous, lobs, canons, objets et farces — cinq règles, de la course à la bataille' }, create: createGolf };

@@ -3,12 +3,13 @@
 import { GW as GW0, GH as GH0 } from '../../public/games/snake/shared.js';
 // Grille À L'ÉCHELLE du nombre de participants (chaque serpent occupe un nombre fixe de cases).
 let GW = GW0, GH = GH0;
-function setGrid(n) {
-  const side = Math.min(58, Math.round(GW0 * (1 + 0.13 * (Math.max(2, n) - 2))));   // 2 j : 30 · 6 j : 46 · 10 j : 58 (plafond)
+function setGrid(n, z = 1) {
+  const side = Math.round(Math.min(58, Math.round(GW0 * (1 + 0.13 * (Math.max(2, n) - 2)))) * z);   // 2 j : 30 · 6 j : 46 · 10 j : 58 (plafond)
   GW = side; GH = side;
 }
 import { board, pushHistory, save, markDirty, reset, bumpDaily } from '../../leaderboard.js';
 import { classerManche } from '../fin-manche.js';
+import { tailleRegle } from '../../public/regles.js';
 import { creerMatch } from '../match.js';
 
 const GID = 'snake';
@@ -83,7 +84,7 @@ export function createSnake(room) {
       e.kills += p.kills;
       const surv = (p.elimTick >= 0 ? p.elimTick : endTick) / TICK_HZ;
       e.survSum += surv; if (surv > e.bestSurvivalSec) e.bestSurvivalSec = surv;
-      if (p.score > e.bestScore) e.bestScore = p.score;
+      if (p.score > e.bestScore && surp !== 'bonus') e.bestScore = p.score;   // des pommes partout : pas un record
       if (p.elimTick >= 0) e.deaths++;
     }
     const champ = winner >= 0 ? players.find(p => p.playing && p.team === winner) : null;
@@ -127,9 +128,10 @@ export function createSnake(room) {
   function occupiedBySnake(x, y) { for (const p of players) if (p.alive) for (const c of p.cells) if (c.x === x && c.y === y) return true; return false; }
   const cellFree = (x, y) => !occupiedBySnake(x, y) && !foodAt(x, y) && !rocks.has(key(x, y));
   function pickFoodType() { const r = Math.random(); return r < 0.08 ? 'gold' : r < 0.13 ? 'shrink' : r < 0.18 ? 'ghost' : 'apple'; }
+  let surp = '';                                      // règle surprise de la manche
   function replenishFood() {
     const base = rush ? RUSH_FOOD : FOOD_COUNT;
-    const target = base + Math.max(0, (nParts || 2) - 2) * (rush ? 2 : 1);   // plus de joueurs = plus de pastilles
+    const target = (base + Math.max(0, (nParts || 2) - 2) * (rush ? 2 : 1)) * (surp === 'bonus' ? (rush ? 2 : 5) : 1);   // plus de joueurs = plus de pastilles
     let guard = 0;
     while (food.length < target && guard++ < target) {
       let placed = false;
@@ -173,6 +175,7 @@ export function createSnake(room) {
 
   function startGame() {
     if (!editable() || !canStart()) return;
+    surp = room.regle || '';                           // règle surprise de cette manche (public/regles.js)
     // sièges ne participant pas à cette manche (ex. joueur parti sur l'écran de fin) : remis à zéro,
     // sinon leur ancien alive=true en fait un serpent fantôme dans la manche suivante (update() ne
     // filtre que sur alive, pas playing) et fausse aussi le compteur `deaths` du classement (B3).
@@ -189,7 +192,7 @@ export function createSnake(room) {
     nteams = numTeamsFor(mode, N);
     parts.forEach((p, i) => { p.playing = true; p.team = i % nteams; });
     nParts = N; deaths = 0; endTick = 0; winner = null; fx = [];
-    setGrid(N);                                        // grille dimensionnée AVANT le placement
+    setGrid(N, tailleRegle(surp));                                        // grille dimensionnée AVANT le placement
     spawnPlayers(parts); rocks = new Set(); if (variant === 2) placeRocks(); replenishFood();
     round++; tick = 0; countdownUntil = COUNTDOWN_TICKS; gameState = 'countdown';
   }

@@ -5,6 +5,7 @@
 import { AR0, MARGE, PR, TICK_HZ, FUSE_MIN, FUSE_MAX, IMMUNE_S, ITEMS, scaleFor } from '../../public/games/patate/shared.js';
 import { board, pushHistory, save, markDirty, reset, bumpDaily } from '../../leaderboard.js';
 import { classerManche } from '../fin-manche.js';
+import { tailleRegle } from '../../public/regles.js';
 import { creerMatch } from '../match.js';
 
 const GID = 'patate';
@@ -53,6 +54,7 @@ const finite = v => typeof v === 'number' && Number.isFinite(v);
 
 export function createPatate(room) {
   let players, pots, spawns, pickups, pillars, gameState, tick, round, countdownUntil, winner, fx, pend, mode, nteams, nParts, deaths, endTick, botCount, botDiff;
+  let surp = '';                                      // règle surprise de la manche
   let ar, R0, R, fuseVis, bonusOn, shrinkFx, nPass, nBoom;
   let seatByMid = {};
 
@@ -92,8 +94,8 @@ export function createPatate(room) {
     }));
   }
   // Arène À L'ÉCHELLE du nombre de participants : la taille d'un joueur ne change pas, c'est la nappe qui grandit.
-  function setArena(n) {
-    const k = scaleFor(Math.max(2, Math.min(MAX_SEATS, n)));
+  function setArena(n, z = 1) {
+    const k = scaleFor(Math.max(2, Math.min(MAX_SEATS, n))) * z;
     ar = Math.round(AR0 * k); R0 = ar / 2 - MARGE; R = R0;
     const np = n >= 7 ? 5 : n >= 4 ? 4 : 3, c = ar / 2;
     pillars = [];
@@ -137,6 +139,7 @@ export function createPatate(room) {
 
   function startGame() {
     if (!editable() || !canStart()) return;
+    surp = room.regle || '';                           // règle surprise de cette manche (public/regles.js)
     for (const p of players) { p.playing = false; p.bot = false; p.alive = false; p.hp = false; }
     if (botCount > maxBots()) botCount = maxBots();
     const parts = players.filter(p => p.member);
@@ -150,7 +153,7 @@ export function createPatate(room) {
     nteams = numTeamsFor(mode, N);
     parts.forEach((p, i) => { p.playing = true; p.team = i % nteams; });
     nParts = N; deaths = 0; endTick = 0; winner = null; shrinkFx = false; nPass = 0; nBoom = 0;
-    setArena(N);                                       // nappe dimensionnée AVANT le placement
+    setArena(N, tailleRegle(surp));                                       // nappe dimensionnée AVANT le placement
     spawnPlayers(parts);
     round++; tick = 0; countdownUntil = COUNTDOWN_TICKS; gameState = 'countdown';
   }
@@ -248,11 +251,12 @@ export function createPatate(room) {
     if (p.sprinting && !libre) { p.sta = Math.max(0, p.sta - STA_DRAIN); p.staRest = 0; if (p.sta <= 0) p.winded = true; }
     else if (!p.sprinting) { if (++p.staRest > STA_DELAY) p.sta = Math.min(1, p.sta + STA_REGEN); if (p.winded && p.sta >= STA_MIN) p.winded = false; }
     const sk = (turbo ? TURBO_SPD : 1) * (p.hp ? CARRY_SPD : 1) * (p.bot ? D.acc : 1);   // turbo, porteur, bot Facile : jouent sur l'accélération ET le plafond
-    const acc = ACC * sk * (p.sprinting ? SPRINT_ACC : 1), vmax = VMAX * sk * (p.sprinting ? SPRINT_SPD : 1);
+    const fr = surp === 'glace' ? 0.95 : FRICTION;           // verglas
+    const acc = (surp === 'glace' ? ACC * 0.5 : ACC) * sk * (p.sprinting ? SPRINT_ACC : 1), vmax = VMAX * sk * (p.sprinting ? SPRINT_SPD : 1);
     const sp0 = Math.hypot(p.vx, p.vy);
     if (moving) { p.vx += p.mx * acc; p.vy += p.my * acc; turnToward(p, Math.atan2(p.my, p.mx), TURN); }
-    p.vx *= FRICTION; p.vy *= FRICTION;
-    const sp = Math.hypot(p.vx, p.vy), cap = Math.max(vmax, sp0 * FRICTION);   // un souffle peut dépasser la vitesse de course, pas la tenir
+    p.vx *= fr; p.vy *= fr;
+    const sp = Math.hypot(p.vx, p.vy), cap = Math.max(vmax, sp0 * fr);   // un souffle peut dépasser la vitesse de course, pas la tenir
     if (sp > cap) { p.vx *= cap / sp; p.vy *= cap / sp; }
     p.x += p.vx; p.y += p.vy;
   }
@@ -290,7 +294,7 @@ export function createPatate(room) {
     }
   }
   function spawnPickup() {
-    if (pickups.length >= MAX_PK) return;
+    if (pickups.length >= (surp === 'bonus' ? 8 : MAX_PK)) return;
     const c = cxy();
     for (let tries = 0; tries < 20; tries++) {
       const ang = Math.random() * 2 * Math.PI, rr = Math.sqrt(Math.random()) * (R - 40);   // sqrt : répartition uniforme sur le disque
@@ -399,7 +403,7 @@ export function createPatate(room) {
     for (const o of pots.slice()) { if (--o.fuse <= 0) explode(o); }
     if (aliveTeams().size <= 1 || tick >= TIME_CAP) { endRound(); return; }
     managePots();
-    if (bonusOn && tick % BONUS_EVERY === 0) spawnPickup();
+    if (surp === 'bonus' ? tick % TICK_HZ === 0 : bonusOn && tick % BONUS_EVERY === 0) spawnPickup();
   }
 
   function snapshot() {

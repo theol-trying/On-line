@@ -4,6 +4,8 @@ import { initJoystick, joystickPour } from './joystick.js';   // manette tactile
 import { creerVitrine } from './vitrine.js';                  // accueil : les 6 jeux en cartes animées
 import { ficheHtml } from './fiche.js';                         // fiche joueur : statistiques, badges, records de tour
 import { quitterFin } from './ecran-fin.js';
+import { creerAnnonce } from './surprise.js';                 // règle surprise de la manche : annonce, pastille
+import { REGLES } from './regles.js';
 import { silence } from './piste.js';                         // musique en fichiers : coupure si le jeu suivant ne se charge pas                  // ✕ pendant la fin plein écran = « ⌂ Accueil » (même module que les jeux)
 
 let ws = null;
@@ -450,6 +452,35 @@ if (tourCfg) tourCfg.addEventListener('click', e => {
   renderTourCfg();
 });
 
+/* ---------- règles surprises (23/12) : annonce dans le plateau + réglage du game master (retenu dans son navigateur) ---------- */
+const ANNONCE = creerAnnonce(() => a11y.reduceFx || (window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches));
+const surpBtn = document.getElementById('surpBtn'), surpPanel = document.getElementById('surpPanel');
+const SP_F = [['2', 'À chaque manche'], ['1', 'Une fois sur trois'], ['0', 'Jamais']];
+let regles = { f: 2, sans: [] }, reglesAt = 0;
+function recevoirRegles(r) {
+  if (!r) return; regles = { f: r.f | 0, sans: Array.isArray(r.sans) ? r.sans : [] };
+  const moi = !!you.id && you.id === roomHost, m = moi && r.d ? lireJSON(lireLS('pong-lan-regles') || '{}', {}) : null;   // réglage d'origine : je remets le mien
+  if (m && typeof m.f === 'number' && performance.now() - reglesAt > 5000) { reglesAt = performance.now(); send({ t: 'regles', f: m.f, sans: Array.isArray(m.sans) ? m.sans : [] }); }
+  renderRegles();
+}
+function renderRegles() {
+  if (!surpPanel) return;
+  const moi = !!you.id && you.id === roomHost, off = moi ? '' : ' disabled';
+  surpBtn.classList.toggle('on', regles.f > 0); surpBtn.textContent = regles.f ? '🃏 Surprises' : '🃏 Surprises OFF';
+  document.getElementById('spFreq').innerHTML = SP_F.map(q => '<button data-f="' + q[0] + '" class="tcj' + (regles.f === +q[0] ? ' on' : '') + '" aria-pressed="' + (regles.f === +q[0]) + '"' + off + '>' + q[1] + '</button>').join('');
+  document.getElementById('spListe').innerHTML = REGLES.map(r => { const ok = regles.sans.indexOf(r.id) < 0; return '<button data-r="' + r.id + '" class="spr' + (ok && regles.f ? ' on' : '') + '" aria-pressed="' + ok + '"' + off + '><span>' + r.i + '</span><b>' + r.nom + '</b><small>' + r.d + '</small></button>'; }).join('');
+  document.getElementById('spNote').textContent = moi ? 'Touche une règle pour l\'écarter ou la remettre. Ton choix est retenu pour la prochaine fois.' : '👑 Seul le game master peut changer ce réglage.';
+}
+if (surpBtn && surpPanel) {
+  surpBtn.onclick = () => { togglePanel(surpPanel); renderRegles(); };
+  surpPanel.addEventListener('click', e => {
+    const b = e.target.closest ? e.target.closest('button') : null; if (!b || you.id !== roomHost) return;
+    const f = b.getAttribute('data-f'), r = b.getAttribute('data-r');
+    if (f) regles.f = +f; else if (r) regles.sans = regles.sans.indexOf(r) >= 0 ? regles.sans.filter(x => x !== r) : regles.sans.concat(r); else return;
+    ecrireLS('pong-lan-regles', JSON.stringify(regles)); send({ t: 'regles', f: regles.f, sans: regles.sans }); renderRegles();
+  });
+}
+
 /* ---------- mini-chat de salon (texte court, diffusé à tous, historique côté hub) ---------- */
 const chatFloat = document.getElementById('chatFloat'), chatPanel = document.getElementById('chatPanel');
 const chatLogEl = document.getElementById('chatLog'), chatInput = document.getElementById('chatInput');
@@ -870,7 +901,7 @@ function connect() {
       const ps = m.players || [];
       roomPlayers = ps; roomHost = m.host || null; marquerAbsents();
       document.body.classList.toggle('not-gm', !!you.id && !!roomHost && roomHost !== you.id);   // grise les réglages réservés au game master
-      dailyOn = !!m.daily; renderDaily();
+      dailyOn = !!m.daily; renderDaily(); recevoirRegles(m.regles);
       const me = ps.find(p => p.id === you.id);
       const human = ps.filter(p => p.role !== 'spectator').length;
       const specs = ps.filter(p => p.role === 'spectator').length;
@@ -971,6 +1002,7 @@ function connect() {
       }
       if (modId !== g) loadModule(g);
       if (modReady && modId === g) { if (mod.onState) mod.onState(s); } else pfor(g).state = s;
+      if (g === activeId) ANNONCE.maj(s, g);                  // règle surprise : annonce au décompte, pastille en jeu
       majHorsJeu();                                           // après onState : le jeu vient de mettre ses cartes à jour
     }
   };

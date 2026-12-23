@@ -18,7 +18,8 @@ import { creerJournal, blocFin } from '../../finpartie.js';
 import { createStreaks, createCallouts, createHitStop, drawFlash, drawDanger as drawDangerVig, drawSeatChip, streakText, readable, hudK } from '../../exploits.js';   // aides visuelles partagées (enchaînements, arrêt sur image, vignette, pastilles)
 import { creerSecteurs } from './secteurs.js';
 import { creerEcho } from '../../echo-virage.js';                 // chevron immédiat du virage enregistré (file de 2 virages côté serveur)
-import { createRalenti, dessinerVedette } from '../../ralenti.js';                  // ralenti du dernier crash (rejeu des ~1,4 s finales à 0,4×)
+import { createRalenti, dessinerVedette } from '../../ralenti.js';
+import { creerNoir } from '../../surprise.js';                    // règle surprise « Dans le noir »                  // ralenti du dernier crash (rejeu des ~1,4 s finales à 0,4×)
 import { drawPodium, podiumEntries } from '../../podium.js';       // podium canvas de fin de manche (pièce = la moto du jeu)
 import { createEcranFin } from '../../ecran-fin.js';               // fin de manche en plein écran + boutons « ↻ Relancer » / « ⌂ Accueil »
 import { boutonMatch, texteMatch, balleDeMatch, titreFin, pastillesTexte } from '../../match.js';   // match en N manches (bouton GM, chip, balle de match, titre de fin, pastilles)
@@ -173,7 +174,7 @@ export default (function () {
   let dangK = 0, goAt = 0, boostBtnHeld = false, touch = false, minU = 13, hk = 1;   // minU : taille mini d'un texte (unités monde) ≈ 9,5 px CSS ; hk : échelle des blocs HUD
   const rd = b => Math.max(b, minU), chipCol = {}, pnLast = [];   // rd() : texte lisible ; chipCol : couleur de pastille (foncée si le siège est clair) ; pnLast : dernier HTML des cartes
   // Couche « vitrine » : éclairage dynamique, crépuscule, journal de manche (côté client seulement)
-  const LUM = creerLumieres(24), J = creerJournal({ pas: 750, ralenti: RL });
+  const LUM = creerLumieres(24), J = creerJournal({ pas: 750, ralenti: RL }), NOIR = creerNoir();
   let duskT = 0, jClock = 0, jLast = 0;                  // jClock : temps de JEU (les pauses ne comptent pas)
   const dist = {}, lastHead = {}, lastKill = {}, phareC = {};
   // intensité des lueurs : pleine en Néon/CRT, discrète sur le sol clair, adoucie en contraste élevé
@@ -1315,6 +1316,7 @@ export default (function () {
     }
     if (swapBack) { snap = swapBack; swapBack = null; }  // fin du rejeu-monde : le vrai snapshot reprend la main (HUD, dusk, voiles)
     if (!rf) drawFx(now, kdt);                           // rejeu : ni éclats, ni ondes, ni libellés du direct
+    NOIR(ctx, -30, -30, ARENA + 60, ARENA + 60, snap, rf, now, me && me.playing && me.alive && headPos[mySeat] ? [[headPos[mySeat].x, headPos[mySeat].y, ARENA * 0.24]] : null, A.reduceFx);   // règle surprise « Dans le noir »
     drawDusk(dtm);                                       // étalonnage par-dessus l'arène ; HUD, alertes et voiles restent nets
     const hudOn = !!(!rf && me && me.playing && me.alive && snap.gs === 'play');
     const dk = hudOn ? drawDanger(me, now) : 0;          // croix « obstacle devant » ; dk = distance du 1er obstacle (1 = la case juste devant ma tête)
@@ -1415,7 +1417,7 @@ export default (function () {
   const releaseBoost = () => { if (boostHeld || boostBtnHeld) { boostHeld = false; boostBtnHeld = false; send({ t: 'boost', on: false }); } };   // relâche le boost tenu (clavier OU bouton tactile)
   const onBlur = releaseBoost;
   function dpad(id, d) { const el = $(id); if (!el) return; el.addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); send({ t: 'dir', d }); echoVirage(d); }); }
-  function echoVirage(d) { const me = snap && mySeat >= 0 && snap.players ? snap.players[mySeat] : null, h = headPos[mySeat]; if (me && me.alive && h) ECHO.appui(d, h.dx || 0, h.dy || 0, !!me.inv); }
+  function echoVirage(d) { if (snap && snap.surp === 'inverse') d = { up: 'down', down: 'up', left: 'right', right: 'left' }[d]; const me = snap && mySeat >= 0 && snap.players ? snap.players[mySeat] : null, h = headPos[mySeat]; if (me && me.alive && h) ECHO.appui(d, h.dx || 0, h.dy || 0, !!me.inv); }
 
   // Les boutons du DOM sont STATIQUES et le module est un singleton (import() en cache) : init() est
   // rappelé à chaque retour sur le jeu. Sans ce drapeau, chaque retour rebranchait les écouteurs sans

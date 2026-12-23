@@ -57,6 +57,7 @@
     <div id="gamemenu"></div>
     <button id="globalBtn" class="ghosttab" aria-label="classement global">🏅 Global</button>
     <button id="dailyBtn" class="ghosttab" aria-label="défi du jour">🎲 Défi</button>
+    <button id="surpBtn" class="ghosttab" aria-label="règles surprises">🃏 Surprises</button>
     <button id="tourBtn" class="ghosttab" aria-label="tournoi">🏆 Tournoi</button>
     <button id="ficheBtn" class="ghosttab" aria-label="ma fiche joueur">👤 Ma fiche</button>
     <button id="setBtn" class="ghosttab" aria-label="réglages d'affichage">⚙️ Affichage</button>
@@ -882,6 +883,17 @@
       <div id="tcNote" class="note"></div>
       <button id="tcGo" class="primary">🏆 Lancer le tournoi</button>
       <div class="note">Les manches s'enchaînent toutes seules : 8 secondes dans le salon, puis c'est parti, sans cliquer sur « Prêt ». Les bots et leur niveau sont gardés d'un jeu à l'autre.</div>
+    </div>
+  </div>
+  <div id="surpPanel" class="settings hidden" style="width:min(94vw,480px);">
+    <div class="shead"><h3>🃏 Règles surprises</h3><button class="sclose" aria-label="fermer">✕</button></div>
+    <div class="sbody">
+      <div class="note">Avant chaque manche, une règle est tirée au sort et change la partie, dans tous les jeux. Elle s'affiche pendant le décompte. Seul en jeu, il n'y en a pas.</div>
+      <h4>Quand ?</h4>
+      <div id="spFreq" class="tcjeux"></div>
+      <h4>Règles tirées</h4>
+      <div id="spListe" class="spliste"></div>
+      <div id="spNote" class="note"></div>
     </div>
   </div>
   <div id="tourPanel" class="settings hidden" style="width:min(94vw,420px);">

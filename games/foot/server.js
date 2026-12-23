@@ -9,6 +9,7 @@
 import { AR0, MARGE, PR, BR, POST_R, GOAL0, GOAL_SD, TERRAINS, ITEMS } from '../../public/games/foot/shared.js';
 import { board, pushHistory, save, markDirty, reset, bumpDaily } from '../../leaderboard.js';
 import { classerManche } from '../fin-manche.js';
+import { tailleRegle } from '../../public/regles.js';
 import { creerMatch } from '../match.js';
 
 const GID = 'foot';
@@ -129,7 +130,9 @@ export function createFoot(room) {
       botNext: 0, botTgt: -1, botAim: 0,
     }));
   }
-  function setArena(n) { ar = Math.round(AR0 * scaleFor(n)); }
+  let surp = '';                                      // règle surprise de la manche
+  const terrain = () => surp === 'glace' ? { ...TER[ter], fr: ter === 'glace' ? 0.97 : 0.955, acc: ter === 'glace' ? 0.36 : 0.5, vmax: 1.12, ballFr: 0.988 } : TER[ter];   // verglas : la surface de la patinoire, sur n'importe quel terrain
+  function setArena(n, z = 1) { ar = Math.round(AR0 * scaleFor(n) * z); }
   const match = creerMatch();                         // match en N manches (games/match.js) : cible 1 = manche simple, comportement historique
   function fullReset() {
     match.reinit();
@@ -235,8 +238,8 @@ export function createFoot(room) {
     }
   }
   function spawnItem() {
-    const actifs = ITEMS.filter(k => itemsOn[k]);
-    if (!actifs.length || pickups.length >= ITEM_MAX) return;
+    const pluie = surp === 'bonus', coches = ITEMS.filter(k => itemsOn[k]), actifs = pluie && !coches.length ? ITEMS : coches;
+    if (!actifs.length || pickups.length >= (pluie ? 8 : ITEM_MAX)) return;
     for (let tries = 0; tries < 40; tries++) {
       const x = geo.cx + (Math.random() * 2 - 1) * geo.R * 0.8, y = geo.cy + (Math.random() * 2 - 1) * geo.R * 0.8;
       if (!inside(x, y, 50)) continue;
@@ -283,6 +286,7 @@ export function createFoot(room) {
 
   function startGame() {
     if (!editable() || !canStart()) return;
+    surp = room.regle || '';                           // règle surprise de cette manche (public/regles.js)
     for (const p of players) { p.playing = false; p.bot = false; p.alive = false; p.edge = -1; }
     if (botCount > maxBots()) botCount = maxBots();
     const parts = players.filter(p => p.member);
@@ -294,7 +298,7 @@ export function createFoot(room) {
     const N = parts.length;
     if (!validModes(N).includes(mode)) mode = 'ffa';
     nteams = numTeamsFor(mode, N);
-    setArena(N); geo = buildGeo(nteams);           // la TAILLE suit les joueurs, la FORME suit les équipes
+    setArena(N, tailleRegle(surp)); geo = buildGeo(nteams);           // la TAILLE suit les joueurs, la FORME suit les équipes
     const own = ownerEdges(nteams); teamLives = [];
     parts.forEach((p, i) => {
       const t = i % nteams, e = geo.edges[own[t]];
@@ -381,7 +385,7 @@ export function createFoot(room) {
   }
   function turnToward(p, ta, rate) { let d = ta - p.a; d = Math.atan2(Math.sin(d), Math.cos(d)); p.a += Math.max(-rate, Math.min(rate, d)); }
   function move(p) {
-    const D = FTDIFF[botDiff] || FTDIFF[1], T = TER[ter], carry = ball.owner === p.seat;
+    const D = FTDIFF[botDiff] || FTDIFF[1], T = terrain(), carry = ball.owner === p.seat;
     const z = zoneAt(p.x, p.y), Z = z ? ZONE_FX[z] : null, libre = !stunned(p) && p.downUntil <= tick;
     const moving = !!(p.mx || p.my), turbo = p.turboUntil > tick, glu = p.gluUntil > tick;
     // sprint : Maj tenue, en mouvement, endurance disponible (ou turbo), ni en charge, ni englué
@@ -545,7 +549,7 @@ export function createFoot(room) {
         return ballEdges(false);                      // on peut rentrer le ballon dans une cage en le conduisant
       }
     }
-    const T = TER[ter];
+    const T = terrain();
     if (T.wind) { ball.vx += wind.x * WIND_BALL; ball.vy += wind.y * WIND_BALL; }   // le vent pousse le ballon libre
     let sp = Math.hypot(ball.vx, ball.vy);
     if (sp > BALL_VMAX) { ball.vx *= BALL_VMAX / sp; ball.vy *= BALL_VMAX / sp; sp = BALL_VMAX; }
@@ -652,7 +656,7 @@ export function createFoot(room) {
     }
     if (aliveTeams().size <= 1) { endRound(); return; }   // une équipe entière est partie (décompte, pause…) : fin
     updateWind();
-    if (tick >= itemAt) { itemAt = tick + ITEM_EVERY; spawnItem(); }   // échéance : un multiple sauté pendant un gel ne perd plus l'objet
+    if (tick >= itemAt) { itemAt = tick + (surp === 'bonus' ? TICK_HZ : ITEM_EVERY); spawnItem(); }   // échéance : un multiple sauté pendant un gel ne perd plus l'objet
     const alive = players.filter(p => p.alive);
     for (const p of alive) {
       if (p.bot) { botThink(p); if (p.botShootAt && tick >= p.botShootAt) { p.botShootAt = 0; p.chargeHeld = false; p.chargeRelease = true; } }

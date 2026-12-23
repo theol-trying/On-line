@@ -3,6 +3,7 @@
 import { W as W0, H as H0, BALL_R, PAD_W, PAD_OFF, PU_R } from '../../public/games/pong/shared.js';
 import { board, pushHistory, save, markDirty, reset, bumpDaily } from '../../leaderboard.js';
 import { classerManche } from '../fin-manche.js';
+import { tailleRegle } from '../../public/regles.js';
 import { creerMatch } from '../match.js';
 
 const GID = 'pong';
@@ -30,8 +31,8 @@ const MAX_SEATS = 10;
 const MIN_SPD = 2.6, TICK_HZ = 60;
 const LEAD_TICKS = 2;          // ≈ 33 ms : latence aller (~25 ms à Francfort) + un demi-tick — cf. ballPaddles
 const MAX_ROUND_TICKS = 10 * 60 * TICK_HZ;   // durée max d'une manche : 10 min de JEU (paused ne compte pas, cf. update)
-function setArena(n) {
-  const k = 1 + 0.13 * (Math.max(2, Math.min(MAX_SEATS, n)) - 2);   // 2 j : ×1.00 · 6 j : ×1.52 · 10 j : ×2.04
+function setArena(n, z = 1) {
+  const k = (1 + 0.13 * (Math.max(2, Math.min(MAX_SEATS, n)) - 2)) * z;   // 2 j : ×1.00 · 6 j : ×1.52 · 10 j : ×2.04
   // À 10 joueurs le polygone a des arêtes plus COURTES (2·R·sin(π/N)) alors que la raquette suit k :
   // chacun couvre ~59 % de son bord contre ~36 % à 6 → la défense individuelle reste confortable.
   W = Math.round(W0 * k); H = Math.round(H0 * k);
@@ -216,6 +217,8 @@ export function createPong(room) {
     }
     geoVer++;
   }
+  let surp = '';                                      // règle surprise de la manche ; petit / géant changent aussi la part du bord couverte par la raquette
+  const partRaquette = () => PAD_RATIO * (surp === 'petit' ? 0.64 : surp === 'geant' ? 1.6 : 1);
   function configure() {
     for (const p of players) { p.playing = false; p.edge = -1; p.bot = false; }
     if (botCount > maxBots()) botCount = maxBots();
@@ -225,10 +228,10 @@ export function createPong(room) {
     if (parts.length < 1) { geo = null; return; }
     const N = Math.min(parts.length, MAX_SEATS);
     if (!validModes(N).includes(mode)) mode = 'ffa';
-    setArena(N);                                       // terrain + raquettes à l'échelle AVANT de bâtir la géométrie
+    setArena(N, tailleRegle(surp));                                       // terrain + raquettes à l'échelle AVANT de bâtir la géométrie
     const G = N <= 2 ? 4 : N;                          // solo : carré, 1 raquette + 3 murs (entraînement)
     geo = buildGeometry(G); geoVer++;
-    PAD_LEN = geo.edges[0].len * PAD_RATIO;            // polygone régulier : toutes les arêtes ont la même longueur
+    PAD_LEN = geo.edges[0].len * partRaquette();            // polygone régulier : toutes les arêtes ont la même longueur
     let owners;
     if (N >= 3) owners = Array.from({ length: N }, (_, i) => i);
     else owners = [0, 1, 2, 3].sort((a, b) => Math.abs(geo.edges[b].nx) - Math.abs(geo.edges[a].nx)).slice(0, N);
@@ -240,6 +243,7 @@ export function createPong(room) {
   }
   function startGame() {
     if (!editable() || !canStart()) return;
+    surp = room.regle || '';                           // règle surprise de cette manche (public/regles.js)
     configure();
     if (!geo) return;
     if (match.debutManche(players) || matchWonPending) { for (const p of players) { if (matchWonPending) p.score = 0; p.matchKills = 0; } matchWonPending = false; matchWinner = null; }   // nouveau match (gagné / cible changée / mode kills gagné) : scores et éliminations remis à 0
@@ -259,6 +263,7 @@ export function createPong(room) {
 
   function backToLobby() {            // abandon : retour au lobby en pleine partie (même s'il ne reste que des bots)
     if (gameState !== 'play' && gameState !== 'countdown' && gameState !== 'paused') return;
+    surp = '';
     for (const p of players) { p.playing = false; p.alive = true; p.up = p.dn = false; p.growUntil = p.shieldUntil = p.immuneUntil = p.invertUntil = p.shrinkUntil = 0; p.isLeader = false; }
     powerups = []; bumpers = []; winner = null; fx = []; tick = 0; sdActive = false; sdScale = 1; slowUntil = 0;
     gameState = 'lobby'; configure(); balls = [makeBall()];
@@ -267,7 +272,7 @@ export function createPong(room) {
   // Dérivée du bord COURANT : la raquette suit donc aussi le rétrécissement de la mort subite.
   // Avant, l'arène se resserrait mais pas la raquette — la défense devenait plus facile à mesure
   // que la mort subite avançait, exactement l'inverse de l'effet recherché.
-  const padBase = p => (geo && p.edge >= 0) ? geo.edges[p.edge].len * PAD_RATIO : PAD_LEN;
+  const padBase = p => (geo && p.edge >= 0) ? geo.edges[p.edge].len * partRaquette() : PAD_LEN;
   const padLenOf = p => { const b = padBase(p); return (p.growUntil > tick ? b * GROW_MULT : b) * (p.isLeader ? 0.82 : 1) * (p.shrinkUntil > tick ? SHRINK_MULT : 1); };
   const wallBoostOn = () => nParts >= WALL_BOOST_MIN_PARTS;
   function clampSpeed(b, max) {
@@ -429,9 +434,9 @@ export function createPong(room) {
     }
   }
   function maybeSpawnPowerup() {
-    if (!cfg.pu || tick < nextPuTick) return;
-    nextPuTick = tick + cfg.puMin + Math.floor(Math.random() * (cfg.puMax - cfg.puMin));
-    if (powerups.length >= MAX_FIELD_PU) return;
+    const pluie = surp === 'bonus'; if ((!cfg.pu && !pluie) || tick < nextPuTick) return;
+    nextPuTick = tick + (pluie ? 50 : cfg.puMin + Math.floor(Math.random() * (cfg.puMax - cfg.puMin)));
+    if (powerups.length >= (pluie ? 8 : MAX_FIELD_PU)) return;
     const bad = rules.negatives && Math.random() < 0.33;
     const pool = bad ? PU_BAD : PU_GOOD;
     const type = pool[Math.floor(Math.random() * pool.length)];
@@ -648,7 +653,7 @@ export function createPong(room) {
       tick++;
       voirBalles();
       for (const p of players) { if (!inPlay(p)) continue; if (p.bot) botMove(p); else humanMove(p); }
-      if (tick >= countdownUntil) { gameState = 'play'; tick = 0; nextPuTick = cfg.puMin; }
+      if (tick >= countdownUntil) { gameState = 'play'; tick = 0; nextPuTick = surp === 'bonus' ? 30 : cfg.puMin; }
       return;
     }
     if (gameState !== 'play') return;

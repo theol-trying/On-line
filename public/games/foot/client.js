@@ -13,7 +13,8 @@ import { lumiere, creerLumieres } from '../../lumiere.js';      // projecteurs, 
 import { crepuscule, creerDuel } from '../../crepuscule.js';
 import { creerJournal, blocFin } from '../../finpartie.js';     // courbe des vies + meilleure action
 import { createCallouts, createHitStop, drawFlash, drawDanger, drawSeatChip, streakText, readable, hudK } from '../../exploits.js';   // aides visuelles partagées
-import { createRalenti, dessinerVedette } from '../../ralenti.js';                 // ralenti du dernier but à la fin de manche
+import { createRalenti, dessinerVedette } from '../../ralenti.js';
+import { creerNoir } from '../../surprise.js';                    // règle surprise « Dans le noir »                 // ralenti du dernier but à la fin de manche
 import { drawPodium, podiumEntries } from '../../podium.js';       // podium canvas (footballeurs) après le ralenti
 import { createDuelCam } from '../../camera-duel.js';              // caméra de duel : 2 joueurs restants + ballon
 import { createEcranFin } from '../../ecran-fin.js';              // fin de manche en plein écran + boutons Relancer / Accueil
@@ -90,7 +91,7 @@ export default (function () {
   let shakeMag = 0, rafId = 0, destroyed = false, resizeH = null, actx = null, lastFrame = 0;
   let ballSpin = 0, ballPrev = null, trail = [], netHit = {}, lastKill = 0, bumpFlash = {};
   const RL = createRalenti({ keepMs: 3000, windowMs: 1700, slow: 0.5, nom: s => nameOf(s), couleur: s => colSeat(s) });
-  const LUM = creerLumieres(24), J = creerJournal({ pas: 500, ralenti: RL });
+  const LUM = creerLumieres(24), J = creerJournal({ pas: 500, ralenti: RL }), NOIR = creerNoir();
   const STADE = creerStade({ rng, oval, lumiere }), USURE = creerUsure();
   let TR = 40, VK = 0.9;                                // tribunes : largeur de la bande autour de [0, AR]², et réduction de la vue qui leur fait la place
   const versCadre = v => (v + TR) * VK;                 // repère terrain → repère du cadre (HUD, hors caméra)
@@ -1025,6 +1026,7 @@ export default (function () {
       for (let i = flashes.length - 1; i >= 0; i--) { const q = flashes[i], tt = (now - q.t0) / 320; if (tt >= 1) { flashes.splice(i, 1); continue; } ctx.globalAlpha = 0.6 * (1 - tt); ctx.strokeStyle = K.ink; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(q.x, q.y, 52 * (0.6 + 0.4 * tt), 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; drawFlash(ctx, q.x, q.y, 52, tt); }   // liseré sombre : l'éclat blanc reste visible sur la glace et le sable
       ctx.restore();
     } else if (A.reduceFx) { puffs.length = 0; confs.length = 0; waves.length = 0; sparks.length = 0; flashes.length = 0; }
+    if (snap && V) { const m = mySeat >= 0 ? snap.players[mySeat] : null, v = m && m.playing && m.alive ? V.pl[mySeat] : null; NOIR(ctx, -TR - 30, -TR - 30, AR + 2 * TR + 60, AR + 2 * TR + 60, snap, rf, now, v ? [[v.x, v.y, 165], [V.ball.x, V.ball.y, 58]] : null, A.reduceFx); }   // règle surprise « Dans le noir » : le ballon brille
     crepuscule(ctx, -TR - 24, -TR - 24, AR + 2 * TR + 48, AR + 2 * TR + 48, duskV, { soleil: false, force: A.contrast ? 0.45 : A.reduceFx ? 0.55 : 1 });
     ctx.restore();                                         // fin de la caméra de duel
     if (dangerK > 0.03) { if (!A.reduceFx) drawDanger(ctx, AR, AR, dangerK * 0.9, now); if ((A.reduceFx || A.contrast) && dangerK > 0.3 && dangerE) { ctx.save(); ctx.scale(VK, VK); ctx.translate(TR, TR); markMouth(dangerE); ctx.restore(); } }

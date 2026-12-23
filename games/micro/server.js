@@ -10,6 +10,7 @@
 import { TICK_HZ, CAR_R, CAR_L, CAR_W, FALL_T, GHOST_T, LAPS, FORMULES, ELIM_HW0, ELIM_HW1, CIRCUITS, BUMPERS, ZONE_GLISSE, ZONE_FREIN, cleRecord, circuitParId, proche, surTable, dansTrou, zoneA, grilleDepart, mobile } from '../../public/games/micro/shared.js';
 import { board, pushHistory, save, markDirty, reset, bumpDaily } from '../../leaderboard.js';
 import { classerManche } from '../fin-manche.js';
+import { tailleRegle } from '../../public/regles.js';
 import { creerMatch } from '../match.js';
 import '../../public/games/micro/circuits/index.js';   // enregistre les 12 définitions (le navigateur, lui, ne charge que le circuit joué)
 
@@ -128,7 +129,7 @@ export function createMicro(room) {
       if (win) e.wins++;
       if (nParts >= 2 && p.place >= 1 && p.place <= 3) e.podiums = (e.podiums || 0) + 1;
       e.kos = (e.kos || 0) + p.kos; e.falls = (e.falls || 0) + p.falls;
-      if (p.best > 0) {                                        // meilleur tour : global et par circuit (secondes)
+      if (p.best > 0 && surp !== 'bonus' && surp !== 'glace') {                                        // meilleur tour : global et par circuit (secondes)
         const s = r2(p.best / TICK_HZ);
         if (!e.bestLap || s < e.bestLap) e.bestLap = s;
         if (!e.bl || typeof e.bl !== 'object') e.bl = {};
@@ -223,6 +224,7 @@ export function createMicro(room) {
   /* ---------- départ ---------- */
   function startGame() {
     if (!editable() || !canStart()) return;
+    surp = room.regle || '';                           // règle surprise de cette manche (public/regles.js)
     for (const p of players) { p.playing = false; p.bot = false; p.alive = false; }
     if (botCount > maxBots()) botCount = maxBots();
     const parts = players.filter(p => p.member);
@@ -429,7 +431,7 @@ export function createMicro(room) {
     else vf *= COAST;
     vf *= 1 - S.drag;
     if (vf > cap) vf -= (vf - cap) * 0.07;               // trop vite pour la surface (sucre, hors piste) : ça freine
-    vr *= 1 - S.grip * (p.slip > 0 ? GRIP_CHOC : 1);     // après un choc, les pneus décrochent : la voiture glisse où on l'a poussée
+    vr *= 1 - S.grip * (p.slip > 0 ? GRIP_CHOC : 1) * (surp === 'glace' ? 0.3 : 1);     // après un choc, les pneus décrochent : la voiture glisse où on l'a poussée
     if (p.slip > 0) p.slip--;
     p.vx = c * vf - s * vr; p.vy = s * vf + c * vr;
     p.drift = Math.abs(vr);
@@ -642,6 +644,8 @@ export function createMicro(room) {
   const GRAPPIN = { portee: 450, cone: 0.5, t: 45, tire: 0.7, vmax: 1.35 };     // portée (u), cône, durée max (ticks), traction (u/tick²), vitesse maxi tirée (× VMAX)
   const FANTOME_T = 3 * TICK_HZ, ENCRE_T = 3 * TICK_HZ, RESSORT_T = TICK_HZ;
   const ITEMS = ['turbo', 'triple', 'huile', 'boule', 'bouclier', 'escargot', 'toupie', 'bombe', 'petard', 'glacon', 'grappin', 'fantome', 'encre', 'ressort'];
+  let surp = '';                                      // règle surprise de la manche
+  const objetsOn = () => bonusOn || surp === 'bonus';
   let bonusOn = true, boxT = [], flaques = [], boules = [], toupies = [], bombes = [], petards = [], nextId = 1;
   const intouchable = q => q.phT > tick || q.juT > tick;   // fantôme ou en l'air : objets, flaques, voitures et mobiles passent sans toucher
   // COUP DE POUCE (option `pouce`) : plus on est loin derrière le meneur, plus la voiture va vite (plafond et reprise),
@@ -666,7 +670,8 @@ export function createMicro(room) {
     return 0;
   }
   function ramasser(p) {
-    if (!bonusOn || p.item >= 0 || p.fin) return;
+    if (!objetsOn() || p.item >= 0 || p.fin) return;
+    if (surp === 'bonus' && tick - p.itemT > 2.5 * TICK_HZ) { p.item = tirerObjet(p); p.iu = p.item === 1 ? 3 : 1; p.itemT = tick; return; }   // pluie de bonus : un objet neuf 2,5 s après le précédent, sans boîte
     for (let k = 0; k < C.boxes.length; k++) {
       if (boxT[k] > tick) continue;
       const b = C.boxes[k];
@@ -843,7 +848,7 @@ export function createMicro(room) {
   function fenetre() {                                   // Élimination : la fenêtre suit le meneur et rétrécit ; dehors = éliminé
     const L = leader >= 0 ? players[leader] : null;
     const u = tick / (ELIM_SHRINK_S * TICK_HZ);
-    cam.hw = u <= 1 ? ELIM_HW0 - (ELIM_HW0 - ELIM_HW1) * u : ELIM_HW1 - (ELIM_HW1 - ELIM_HW2) * Math.min(1, u - 1);
+    cam.hw = (u <= 1 ? ELIM_HW0 - (ELIM_HW0 - ELIM_HW1) * u : ELIM_HW1 - (ELIM_HW1 - ELIM_HW2) * Math.min(1, u - 1)) * (surp === 'petit' ? 1.3 : surp === 'geant' ? 0.8 : 1);
     if (L && L.alive && !L.fall) { const tx = L.x + L.vx * 9, ty = L.y + L.vy * 9; cam.x += (tx - cam.x) * 0.14; cam.y += (ty - cam.y) * 0.14; }
     for (const p of players) {
       if (!p.alive || !p.playing || p.seat === leader) { p.outT = 0; continue; }
@@ -886,7 +891,7 @@ export function createMicro(room) {
     for (const p of racers) {
       if (p.fall) continue;
       if (p.fin) botControl(p, true);                   // arrivé : pilote automatique au ralenti, en fantôme
-      else if (p.bot) { botControl(p, false); if (bonusOn) botObjet(p); }
+      else if (p.bot) { botControl(p, false); if (objetsOn()) botObjet(p); }
       else { humanControl(p); if (p.useReq) { const inv = p.useReq === 2; p.useReq = false; utiliser(p, inv); } }   // l'objet demandé par message : utilisé DANS le tick (fx d'un message = perdus, le tick repart de `pend`)
     }
     for (const p of racers) {
@@ -924,7 +929,7 @@ export function createMicro(room) {
         p.wrong = !p.fin && sp > 1.5 && Math.cos(p.a - ta) < -0.35 && (p.vx * C.tx[p.si] + p.vy * C.ty[p.si]) < -1;
       }
     }
-    if (bonusOn) majObjets();
+    if (objetsOn()) majObjets();
     majPositions();
     if (formule === 'elim') fenetre();
     // fin de manche
@@ -948,7 +953,7 @@ export function createMicro(room) {
       lead: leader, finT: formule === 'course' && finDeadline && live ? Math.max(0, Math.ceil((finDeadline - tick) / TICK_HZ)) : null,
       cam: cam && gameState !== 'lobby' ? [r1(cam.x), r1(cam.y), Math.round(cam.hw)] : null,
       rec: lastBest ? [lastBest.seat, r2(lastBest.t / TICK_HZ)] : null,
-      bx: bonusOn ? (boxT.length === C.boxes.length ? boxT.map(t => (t > tick && gameState !== 'lobby' ? '0' : '1')).join('') : '1'.repeat(C.boxes.length)) : '',
+      bx: objetsOn() ? (boxT.length === C.boxes.length ? boxT.map(t => (t > tick && gameState !== 'lobby' ? '0' : '1')).join('') : '1'.repeat(C.boxes.length)) : '',
       fl: flaques.map(f => [r1(f.x), r1(f.y), f.k || 0]), pj: boules.map(b => [r1(b.x), r1(b.y)]),   // flaques [x, y, type 0 huile | 1 eau | 2 glace]
       tp: toupies.map(u => [r1(u.x), r1(u.y)]), bm: bombes.map(b => [r1(b.x), r1(b.y), r1((tick - b.t0) / BOMBE.air)]), pt: petards.map(e => [r1(e.x), r1(e.y), r1(Math.max(0, (e.t - tick) / PETARD.meche))]), opt: { bonus: bonusOn ? 1 : 0, pouce: pouceOn ? 1 : 0 },
       match: match.etat(players),

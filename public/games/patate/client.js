@@ -14,7 +14,8 @@ import { arenaSize } from '../../layout.js';   // taille du plateau : commune à
 import { lumiere, creerLumieres } from '../../lumiere.js';      // halo de la patate, bonus, souffles éclairent la nappe
 import { crepuscule, creerDuel } from '../../crepuscule.js';               // duel final : le jour tombe sur le pique-nique
 import { creerJournal, blocFin } from '../../finpartie.js';     // courbe des passes + meilleure action à l'écran de fin
-import { createRalenti, dessinerVedette } from '../../ralenti.js';               // ralenti de la dernière explosion rejoué à la fin de manche
+import { createRalenti, dessinerVedette } from '../../ralenti.js';
+import { creerNoir } from '../../surprise.js';                    // règle surprise « Dans le noir »               // ralenti de la dernière explosion rejoué à la fin de manche
 import { drawPodium, podiumEntries } from '../../podium.js';       // podium canvas de fin de manche (pions dessinés par le jeu)
 import { createDuelCam } from '../../camera-duel.js';              // caméra de duel : zoom doux sur les deux derniers pions
 import { createStreaks, streakText, createCallouts, createHitStop, drawFlash, drawDanger, drawSeatChip, readable, hudK } from '../../exploits.js';   // aides visuelles partagées (séries, arrêt sur image, vignette, pastilles)
@@ -85,7 +86,7 @@ export default (function () {
   const puffs = [], waves = [], flyers = [], booms = [], sparks = [], stains = [];
   let shakeMag = 0, rafId = 0, destroyed = false, resizeH = null, actx = null, lastFrame = 0, ringPulse = 0;
   const RL = createRalenti({ keepMs: 3000, windowMs: 1500, slow: 0.4, nom: s => nameOf(s), couleur: s => colSeat(s) });
-  const LUM = creerLumieres(24), J = creerJournal({ pas: 500, ralenti: RL });
+  const LUM = creerLumieres(24), J = creerJournal({ pas: 500, ralenti: RL }), NOIR = creerNoir();
   let duskV = 0, jRound = -1, jLast = -1e9;
   let fini = {}, outChain = {}, holdT0 = {}, passLog = [], lastChain = -1e9;   // journal : courbes arrêtées, séries d'explosions, début de garde de la patate, passes récentes
   // musique recréée à chaque init() : dispose() (teardown) est définitif pour l'instance ; NOMUSIC évite tout accès à null entre deux jeux
@@ -872,6 +873,11 @@ export default (function () {
       drawBoomStar(b.x, b.y, t, b.seat, false);
     }
     if (!A.reduceFx) LIEUX[lieu].dessus(ctx, now, OSC);      // ombres de feuilles, mouette, lucioles
+    if (snap && snap.surp === 'noir') {                     // règle surprise « Dans le noir » : la patate chaude rougeoie, on voit toujours qui la porte
+      const m = mySeat >= 0 ? snap.players[mySeat] : null, ou = s => (pv && pv[s]) || snap.players[s], L = [];
+      if (m && m.playing && m.alive) { L.push([ou(mySeat).x, ou(mySeat).y, 150]); for (const o of pts) if (o && seatOk(o.o) && o.o !== mySeat) L.push([ou(o.o).x, ou(o.o).y, 52]); }
+      NOIR(ctx, -40, -40, AR + 80, AR + 80, snap, rf, now, L, A.reduceFx);
+    }
     ctx.restore();                                          // fin de la caméra de duel
     // étalonnage jour → crépuscule par-dessus la nappe : seulement au duel final (débord de 24 u : la secousse ne découvre pas de bord clair)
     let duskT = 0;

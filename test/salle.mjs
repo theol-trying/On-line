@@ -39,7 +39,7 @@ const ok = (nom, cond, detail) => { console.log((cond ? '  ✓ ' : '  ✗ ') + n
 const bloc = (cle, titre) => { if (voulu !== cle) return false; console.log(titre); return true; };
 const appareil = n => String(n).padStart(32, '0');
 
-const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), ADMIN_KEY: CLE, SALLE_VITE: '1', LEADERBOARD_FILE: join(TMP, 'lb.json') } });
+const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), ADMIN_KEY: CLE, SALLE_VITE: '1', REGLE_SURPRISE: 'jamais', LEADERBOARD_FILE: join(TMP, 'lb.json') } });
 let journal = ''; srv.stdout.on('data', d => { journal += d; }); srv.stderr.on('data', d => { journal += d; });
 if (!await attendre(() => /démarrée/.test(journal), 8000)) { console.log('✗ le serveur ne démarre pas\n' + journal); process.exit(1); }
 

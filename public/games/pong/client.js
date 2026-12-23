@@ -29,7 +29,8 @@ import { lumiere, creerLumieres } from '../../lumiere.js';       // balles qui �
 import { crepuscule, creerDuel } from '../../crepuscule.js';               // mort subite : l'arène glisse du jour au crépuscule
 import { creerJournal, blocFin } from '../../finpartie.js';      // écran de fin : courbe des vies + meilleure action
 import { createStreaks, createCallouts, streakText, createHitStop, drawFlash, drawDanger, drawSeatChip, readable } from '../../exploits.js';   // aides partagées : « DOUBLÉ ! », arrêt sur image, éclat, danger, pastilles, lisibilité
-import { createRalenti, dessinerVedette } from '../../ralenti.js';                   // ralenti du point décisif (rejeu des derniers snapshots)
+import { createRalenti, dessinerVedette } from '../../ralenti.js';
+import { creerNoir } from '../../surprise.js';                    // règle surprise « Dans le noir »                   // ralenti du point décisif (rejeu des derniers snapshots)
 import { drawPodium, podiumEntries } from '../../podium.js';        // podium de fin de manche dessiné au canvas
 import { createEcranFin } from '../../ecran-fin.js';               // fin de manche en plein écran + boutons « ↻ Relancer » / « ⌂ Accueil »
 import { boutonMatch, texteMatch, balleDeMatch, titreFin, pastillesTexte } from '../../match.js';   // match en N manches : bouton GM, chip HUD, balle de match, titre de fin, pastilles
@@ -237,7 +238,7 @@ export default (function () {
   const flashes = creerLumieres(16);                       // éclairs éphémères sur le sol (plafonnés)
   let sdAcc = 0;                                           // ms de mort subite JOUÉES (la pause fige le crépuscule)
   // Journal de la manche (côté client) : vies de chaque joueur + faits marquants pour l'écran de fin
-  const J = creerJournal({ ralenti: RL });
+  const J = creerJournal({ ralenti: RL }), NOIR = creerNoir();
   let rally = 0, bestRally = 0, lastHit = -1, saves1 = {}, lastKill = {};
   const input = { up: false, dn: false };
   // Prédiction locale de SA raquette : elle bouge dès l'appui au lieu d'attendre l'aller-retour réseau
@@ -1665,13 +1666,14 @@ export default (function () {
       const chips = nP >= 7 || gs === 'countdown' || (gs === 'play' && now - countT < 2000);   // pastilles n° : toujours à 7+ (les teintes ne suffisent plus), sinon au décompte et 2 s après le coup d'envoi
       drawEdges(E, now, (gs === 'play' || gs === 'paused') ? vballs : null);
       drawPowerups(now);
-      const vedette = rf ? RL.vedette(now) : -1;
+      const vedette = rf ? RL.vedette(now) : -1; let lum = null;
       snap.players.forEach(p => {
         if (p.edge < 0) return;
         const e = E[p.edge]; if (!e) return;
         drawLabel(p, e, chips);
         if (p.playing && !p.alive) return;
         drawPaddle(p, e, vpos(p.seat), now, over && snap.winner >= 0 && p.playing && p.alive && p.team === snap.winner);   // halo d'or : seulement l'équipe gagnante, jamais sur une égalité (winner = -1)
+        if (p.seat === mySeat && p.alive) { const q = pt(e, vpos(p.seat), PAD_OFF); lum = [[q[0], q[1], W * 0.52]]; }
         if (vedette === p.seat) { const q = pt(e, vpos(p.seat), PAD_OFF + PAD_W / 2); dessinerVedette(ctx, q[0], q[1], PAD_W * 1.7, now, colOf(p)); }   // plus belle action rejouée : qui la signe
       });
       drawBumpers(now);
@@ -1683,6 +1685,7 @@ export default (function () {
         motes(W / 2 + (Math.random() - 0.5) * bw * 0.6, H / 2 + (Math.random() - 0.5) * bh * 0.5, 22, 1.2, 3.2, c, 1100, 2.2, now, 0.03);
       }
       if (!rf) drawFx(now, kdt);                 // rejeu : ni particules ni textes d'événements
+      NOIR(ctx, -W * 0.3, -H * 0.3, W * 1.6, H * 1.6, snap, rf, now, lum, A.reduceFx);   // règle surprise : on ne voit la balle que de mon côté du terrain
       drawDusk(E);                               // étalonnage PAR-DESSUS sol + pièces, sous les écrans / voiles
       base(); if (rf) dangerK = 0; else { updDanger(E, vballs, kdt); drawDanger(ctx, W, H, dangerK, A.reduceFx ? 0 : now); }   // vignette rouge : balle rapide qui fonce sur MON bord (fixe, sans pulsation, en « Réduire les effets »)
       callouts.draw(ctx, W, H, now, A);          // « DOUBLÉ ! » « TRIPLÉ ! » « CARNAGE ! »
@@ -1720,8 +1723,9 @@ export default (function () {
     const dt = Math.min(50, now - pred.t); pred.t = now;
     let d = (input.up ? -1 : 0) + (input.dn ? 1 : 0);
     if (me.inv) d = -d;
+    if (snap.surp === 'inverse') d = -d;               // règle surprise : le hub retourne les commandes des humains
     const sign = ((Math.abs(e.ty) >= Math.abs(e.tx)) ? e.ty > 0 : e.tx > 0) ? 1 : -1;
-    pred.pos += d * sign * padSpd * dt * 0.06;        // par tick à 60 Hz → par milliseconde
+    pred.pos += d * sign * padSpd * dt * 0.06 * (snap.gs === 'play' && snap.sx || 1);        // par tick à 60 Hz → par milliseconde
     const err = me.pos - pred.pos;
     const rtt = window.__rtt || 80;                    // mesuré par app.js (ping)
     if (Math.abs(err) > e.len * 0.35) pred.pos = me.pos;

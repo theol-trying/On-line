@@ -25,6 +25,7 @@ import { creerJournal, blocFin } from '../../finpartie.js';
 import { createStreaks, streakText, createCallouts, createHitStop, drawFlash, drawDanger, drawSeatChip, readable } from '../../exploits.js';
 // ralenti du moment décisif (dernière élimination) puis podium dessiné au canvas (bombeurs, style Confiserie)
 import { createRalenti, dessinerVedette } from '../../ralenti.js';
+import { creerNoir } from '../../surprise.js';                    // règle surprise « Dans le noir »
 import { drawPodium, podiumEntries } from '../../podium.js';
 // fin de manche en plein écran (ralenti + podium + carte « ↻ Relancer / ⌂ Accueil ») et match en N manches (bouton GM, chip HUD, balle de match, pastilles)
 import { createEcranFin } from '../../ecran-fin.js';
@@ -246,7 +247,7 @@ export default (function () {
   let PXU = 1;                                       // pixels écran par unité d'arène (netteté des avatars)
   const nomAvatar = p => (p && !p.bot && p.name) ? p.name : null;   // les bots n'ont pas d'avatar
   // ── journal de manche (écran de fin enrichi) : puissance = bombes + flammes (0 une fois éliminé)
-  const J = creerJournal({ ralenti: RL });
+  const J = creerJournal({ ralenti: RL }), NOIR = creerNoir();
   let jKills = {}, jTot = {}, jLast = 0, jSd = false;
   const nomSeat = s => { const p = snap && snap.players[s]; return p ? (p.name || ('P' + (s + 1))) : 'P' + (s + 1); };
 
@@ -1434,6 +1435,11 @@ export default (function () {
     if (!inReplay) drawParticles(now, kdt);
     rainK += ((FX && snap && snap.sd && snap.gs === 'play' ? 1 : 0) - rainK) * Math.min(1, dtMs / 500);
     if (rainK > 0.02) drawRain(now);
+    if (snap && snap.grid && snap.surp === 'noir') {                         // règle surprise « Dans le noir » : les mèches et les explosions éclairent
+      const m = mySeat >= 0 ? snap.players[mySeat] : null, v = m && ((viewPlayers(now) || {})[mySeat] || m), L = [];
+      if (m && m.playing && m.alive) { L.push([v.x, v.y, CELL * 3.1]); for (const b of (snap.bombs || [])) L.push([b.x, b.y, CELL * 0.95]); }
+      NOIR(ctx, -20, -20, ARENA + 40, ARENA + 40, snap, inReplay, now, L, A.reduceFx);
+    }
     // étalonnage jour → crépuscule par-dessus l'arène (sol, pièces, particules), sous les écrans ; plafonné
     // loin du noir. « Réduire les effets » l'atténue sans soleil rasant (il reste une information : la manche s'achève).
     if (snap && snap.grid && dusk > 0.01) crepuscule(ctx, -12, -12, ARENA + 24, ARENA + 24, Math.min(0.86, dusk), { soleil: FX ? 'haut' : false, force: A.contrast ? 0.55 : (FX ? 1 : 0.7) });

@@ -3,6 +3,7 @@
 import { AR0, RING0, PR } from '../../public/games/sumo/shared.js';
 import { board, pushHistory, save, markDirty, reset, bumpDaily } from '../../leaderboard.js';
 import { classerManche } from '../fin-manche.js';
+import { tailleRegle } from '../../public/regles.js';
 import { creerMatch } from '../match.js';
 
 const GID = 'sumo';
@@ -70,7 +71,7 @@ const r2 = v => Math.round(v * 100) / 100;
 
 export function createSumo(room) {
   let players, pickups, gameState, tick, round, countdownUntil, winner, fx, pend, mode, nteams, nParts, deaths, endTick, botCount, botDiff;
-  let ar, ring0, ring, sdPhase, atFloor, hitGap;
+  let ar, ring0, ring, sdPhase, atFloor, hitGap, surp = '';
   let seatByMid = {};
 
   function lbEntry(name) {
@@ -108,7 +109,7 @@ export function createSumo(room) {
       kills: 0, dmg: 0, place: 0, elimTick: -1, outBy: -1, score: 0,
     }));
   }
-  function setArena(n) { const k = scaleFor(n); ar = Math.round(AR0 * k); ring0 = RING0 * k; ring = ring0; }
+  function setArena(n, z = 1) { const k = scaleFor(n) * z; ar = Math.round(AR0 * k); ring0 = RING0 * k; ring = ring0; }
   const match = creerMatch();                         // match en N manches (games/match.js) : cible 1 = manche simple, comportement historique
   function fullReset() {
     match.reinit();
@@ -138,7 +139,7 @@ export function createSumo(room) {
   const cxy = () => ar / 2;
   // plancher du cercle : 45 % du rayon INITIAL calculé pour le nombre de lutteurs ENCORE EN LICE. À 10 au départ, 45 % de 432 laisse
   // 194 u à deux survivants : un duel de bots n'y finit jamais (mesuré). Le cordon se resserre donc à chaque sortie, jusqu'à 108 u en duel.
-  const ringFloor = () => RING0 * scaleFor(players.filter(p => p.alive).length) * RING_MIN;
+  const ringFloor = () => RING0 * scaleFor(players.filter(p => p.alive).length) * RING_MIN * tailleRegle(surp);
 
   function spawnPlayers(parts) {
     pickups = []; hitGap = new Map();
@@ -157,6 +158,7 @@ export function createSumo(room) {
 
   function startGame() {
     if (!editable() || !canStart()) return;
+    surp = room.regle || '';                           // règle surprise de cette manche (public/regles.js)
     for (const p of players) { p.playing = false; p.bot = false; p.alive = false; }
     if (botCount > maxBots()) botCount = maxBots();
     const parts = players.filter(p => p.member);
@@ -170,7 +172,7 @@ export function createSumo(room) {
     nteams = numTeamsFor(mode, N);
     parts.forEach((p, i) => { p.playing = true; p.team = i % nteams; });
     nParts = N; deaths = 0; endTick = 0; winner = null; sdPhase = 0; atFloor = false;
-    setArena(N);                                       // dohyō dimensionné AVANT le placement
+    setArena(N, tailleRegle(surp));                                       // dohyō dimensionné AVANT le placement
     spawnPlayers(parts);
     round++; tick = 0; countdownUntil = COUNTDOWN_TICKS; gameState = 'countdown';
     pend.push({ type: 'salt' });                       // jet de sel rituel : diffusé au prochain tick (update() vide fx à chaque tour)
@@ -224,10 +226,10 @@ export function createSumo(room) {
   }
   function move(p) {
     const D = SMDIFF[botDiff] || SMDIFF[1];
-    let acc = ACC * lourdeur(p) * (bracing(p) ? BRACE_ACC : 1) * (p.bot ? D.acc : 1);
+    let acc = (surp === 'glace' ? ACC * 0.6 : ACC) * lourdeur(p) * (bracing(p) ? BRACE_ACC : 1) * (p.bot ? D.acc : 1);
     const sp0 = Math.hypot(p.vx, p.vy);
     if (!stunned(p) && (p.mx || p.my)) { p.vx += p.mx * acc; p.vy += p.my * acc; p.a = Math.atan2(p.my, p.mx); }
-    const fr = grip(p) ? GRIP_FRICTION : slippy(p) ? SLIP_FRICTION : FRICTION;
+    const fr = grip(p) ? GRIP_FRICTION : surp === 'glace' ? 0.945 : slippy(p) ? SLIP_FRICTION : FRICTION;   // verglas : on glisse 2,5 fois plus loin
     p.vx *= fr; p.vy *= fr;
     // plafond de vitesse sur la seule PROPULSION : une charge ou un choc peut dépasser VMAX, mais tenir la touche ne l'y maintient pas
     const sp = Math.hypot(p.vx, p.vy), cap = Math.max(VMAX * lourdeur(p), sp0 * fr);
@@ -309,7 +311,7 @@ export function createSumo(room) {
     }
   }
   function spawnPickup() {
-    if (pickups.length >= MAX_PU) return;
+    if (pickups.length >= (surp === 'bonus' ? 8 : MAX_PU)) return;
     const c = cxy();
     for (let tries = 0; tries < 16; tries++) {
       const ang = Math.random() * 2 * Math.PI, rr = Math.sqrt(Math.random()) * ring * PU_ZONE;   // sqrt : répartition uniforme sur le disque
@@ -402,7 +404,7 @@ export function createSumo(room) {
     for (const p of alive) collectPickups(p);
     const c = cxy();
     for (const p of alive) if (Math.hypot(p.x - c, p.y - c) > ring) eliminate(p);   // le CENTRE du lutteur franchit la paille
-    if (tick % PU_EVERY === 0) spawnPickup();
+    if (tick % (surp === 'bonus' ? TICK_HZ : PU_EVERY) === 0) spawnPickup();
     if (aliveTeams().size <= 1 || tick >= TIME_CAP) endRound();
   }
 

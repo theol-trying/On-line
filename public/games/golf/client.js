@@ -24,6 +24,7 @@ import { drawPodium, podiumEntries } from '../../podium.js';
 import { createCallouts, readable } from '../../exploits.js';
 import { createEcranFin } from '../../ecran-fin.js';
 import { createRalenti } from '../../ralenti.js';
+import { creerNoir } from '../../surprise.js';                    // règle surprise « Dans le noir »
 import { crepuscule, creerDuel } from '../../crepuscule.js';
 import { boutonMatch, texteMatch, balleDeMatch, titreFin, pastillesTexte } from '../../match.js';
 
@@ -52,7 +53,7 @@ export default (function () {
   let A, send, root, cv, ctx, togglePanel = () => {}, closePanels = () => {}, destroyed = false, rafId = 0, resizeH = null, actx = null;
   let CC = PAL.normal, TEAMCC = TEAMPAL.normal, snap = null, mySeat = -1, prevGs = 'lobby', teamMode = false, endShown = false, endPod = false, inGamePrev = false, prevRound = -1, lastCount = -1, homeChoice = false, overT0 = 0;
   let board = [], buf = [], H = null, iTrou = -1, th = 0, decorCv = null, decorKey = '', introT0 = -1e9, prevTi = -1;
-  const CAM = creerCamera(), METEO = creerMeteo(), VIE = creerVie(), FETE = creerFete(), FANT = creerFantomeGolf(), BC = creerBeauCoup(), RL = createRalenti({ keepMs: 2600, windowMs: 1400, slow: 0.4 }), DUEL = creerDuel(), TROUVES = {};
+  const CAM = creerCamera(), METEO = creerMeteo(), VIE = creerVie(), FETE = creerFete(), FANT = creerFantomeGolf(), BC = creerBeauCoup(), NOIR = creerNoir(), RL = createRalenti({ keepMs: 2600, windowMs: 1400, slow: 0.4 }), DUEL = creerDuel(), TROUVES = {};
   let ile = null, mini = null, lob = false, farceK = -1, souris = null, toutVoir = false, suivi = -1, suiviAt = 0, procheAt = -1e9, prevPh = 0, bcFait = false, enBC = false, rl = null, porteK = 0, recCle = '', rec = null;   // rl : { ti, seat, x, y } du dernier putt rejoué au ralenti
   const tombees = [], plotAt = {}, boiteAt = {};
   const parts = [], ondes = [], LUM = creerLumieres(20), CALL = createCallouts(), J = creerJournal({ pas: 900 }); let jRound = -1;
@@ -274,7 +275,7 @@ export default (function () {
   let traceFin = null;                                     // où le lob retombe
   function tracer(x, y, ht) {
     const me = moi(), arm = me ? me.arm : -1, ma = me ? me.ma | 0 : 0, bouge = H.m.length || H.hm || H.k.length || H.o || H.arene, k = [Math.round(vise.a * 400), Math.round(vise.p * 100), Math.round(x), Math.round(y), bouge ? Math.floor(ht / 2) : 0, lob, arm, ma, H.plots.length].join('|'); if (k === traceKey) return tracePts; traceKey = k; tracePts = []; traceFin = null;
-    const b = balleNeuve(x, y), loin = arm === O_VISEE; if (arm === O_SUPER) b.sup = true; else if (arm === O_COLLE) b.col = true; else if (arm === O_FANTOME) b.fan = true; else if (arm === O_GEANTE) b.gea = true; else if (arm === O_AIMANT) b.aim = true; if (ma & M_RETRECI) b.hr = 0.55; if (ma & M_SAVON) b.sav = true;
+    const b = balleNeuve(x, y), loin = arm === O_VISEE; if (snap.surp === 'geant') b.gea = true; if (arm === O_SUPER) b.sup = true; else if (arm === O_COLLE) b.col = true; else if (arm === O_FANTOME) b.fan = true; else if (arm === O_GEANTE) b.gea = true; else if (arm === O_AIMANT) b.aim = true; if (ma & M_RETRECI) b.hr = 0.55; if (ma & M_SAVON) b.sav = true;
     frapper(b, vise.a, vise.p, lob, H.arene ? F_ARENE : 1); let L = 0, reb = 0, t = Math.round(ht); const max = loin ? 360 : lob ? 70 : 90, lim = loin ? 1e9 : lob ? 900 : 420;
     while (L < lim && (loin || reb < 2) && !b.repos && !b.dedans && !b.perdue && tracePts.length < max) { const ev = {}, ox = b.x, oy = b.y; pas(H, b, H.m.length ? mobiles(H, t) : [], ev, t); t++; L += Math.hypot(b.x - ox, b.y - oy); if (ev.mur || ev.mob || ev.champi || ev.plot) reb++; tracePts.push([b.x, b.y, b.z || 0]); if (lob && ev.pose && !traceFin) { traceFin = [b.x, b.y, Math.hypot(b.x - x, b.y - y)]; if (!loin) break; } if (ev.tuyau || ev.canon) { if (!loin) break; } }
     if (lob && !traceFin && (b.perdue || b.dedans)) traceFin = [b.x, b.y, Math.hypot(b.x - x, b.y - y)]; return tracePts;
@@ -369,7 +370,7 @@ export default (function () {
     if (libre && snap.gs === 'play' && !snap.ph && me && me.playing && me.alive && me.st !== 2) { const q = FANT.position(t); if (q) { ctx.globalAlpha = 0.42; balle(mySeat, q.x, q.y, BR, { fixe: 1 }); ctx.globalAlpha = 0.8; ctx.strokeStyle = '#eaf2ff'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 4]); rond(ctx, q.x, q.y, BR + 5); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; } }
     let depart = 0; const nus = [];
     for (const p of L) {
-      const v = V.P[p.seat], T = trainee[p.seat]; let x = v.x, y = v.y, r = p.arm === O_GEANTE && p.st === 1 ? BR * 1.8 : BR; if (p.st === 3) { const k = (now - chute[p.seat]) / 420; if (k >= 1) continue; r *= Math.max(0.05, 1 - k); }
+      const v = V.P[p.seat], T = trainee[p.seat]; let x = v.x, y = v.y, r = (p.arm === O_GEANTE && p.st === 1) || (snap && snap.surp === 'geant') ? BR * 1.8 : BR; if (p.st === 3) { const k = (now - chute[p.seat]) / 420; if (k >= 1) continue; r *= Math.max(0.05, 1 - k); }
       const mien = p.seat === mySeat, z = v.z || 0; let al = 1; if (p.f && !mien) { al = 0.55; const a = depart++ * 2.4; x += Math.cos(a) * 9; y += Math.sin(a) * 9; } else if (p.st === 4) al = 0.75; if (p.arm === O_FANTOME && p.st === 1) al = 0.6;       // pas encore jouées : balles groupées sur le tapis, translucides
       if (!flat && p.st === 1) { T.push([x, y - z * 0.75]); if (T.length > 13) T.shift(); const feu = p.arm === O_SUPER; ctx.save(); ctx.lineCap = 'round'; for (let i = 1; i < T.length; i++) { if (Math.abs(T[i][0] - T[i - 1][0]) + Math.abs(T[i][1] - T[i - 1][1]) > 90) continue; ctx.strokeStyle = feu ? (i & 1 ? '#ff7a2e' : '#ffd23f') : colSeat(p.seat); ctx.globalAlpha = i / T.length * (feu ? 0.8 : 0.45); ctx.lineWidth = r * 1.5 * i / T.length; ctx.beginPath(); ctx.moveTo(T[i - 1][0], T[i - 1][1]); ctx.lineTo(T[i][0], T[i][1]); ctx.stroke(); } ctx.restore(); } else if (T.length) T.length = 0;
       if (mien && libre && p.st === 0 && peutTirer()) { const k = flat ? 0.5 : 0.5 + 0.5 * Math.sin(now / 240); ctx.strokeStyle = 'rgba(255,255,255,' + (0.55 + 0.4 * k).toFixed(2) + ')'; ctx.lineWidth = 3; rond(ctx, x, y, BR + 7 + 4 * k); ctx.stroke(); if (!flat) lumiere(ctx, x, y, 42, '#ffffff', 0.16); }
@@ -379,6 +380,7 @@ export default (function () {
     if (h) { const pres = L.some(p => { const v = V.P[p.seat]; return Math.hypot(v.x - h[0], v.y - h[1] + 34) < 62; }); drapeau(ctx, H, th, tv, pres ? 0.35 : 1, undefined, t); }
     if (!A.contrast && !flat) VIE.air(ctx, tv, dt, B);
     if (libre) { const fs = readable(14, cv, AR, 10) / CAM.z; for (const q of nus) { const m = q[0] === mySeat; texte(m ? '▼' : nameOf(q[0]).slice(0, 9), q[1], q[2] - (m ? 12 : 8) - fs * 0.5, fs, m ? '#fff' : colSeat(q[0]), null, 'center', 'rgba(8,16,12,.8)'); } }
+    if (libre && snap.surp === 'noir') { const v = V && mySeat >= 0 ? V.P[mySeat] : null, L = me && me.playing && me.alive && v ? [[v.x, v.y, 175]] : []; if (h && L.length) L.push([h[0], h[1], 74]); NOIR(ctx, x0 - 10, y0 - 10, v0 + 20, v0 + 20, snap, false, now, L, flat); }
     if (libre && farceK >= 0 && souris && peutFarce(farceK)) { const R0 = farceK ? RAYON_RAFALE : RAYON_PLOT + 4; ctx.strokeStyle = farceK ? '#dff2ff' : '#ff9a4a'; ctx.lineWidth = 3; ctx.setLineDash([9, 8]); rond(ctx, souris[0], souris[1], R0); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 0.18; ctx.fillStyle = farceK ? '#dff2ff' : '#ff9a4a'; rond(ctx, souris[0], souris[1], R0); ctx.fill(); ctx.globalAlpha = farceK ? 1 : 0.7; if (!farceK) dessinerPlot(ctx, souris[0], souris[1], RAYON_PLOT, 1); ctx.globalAlpha = 1; }
     if (libre && vise && me && peutTirer()) dessinerVisee(me.x, me.y, snap.ht, now);
     FETE.image(now, { semer: eclats, onde, eclair: (x, y, r, c, ms) => { if (!flat) LUM.ajouter(x, y, r, c, ms, 0.7); } }); if (!flat) FETE.dessus(ctx, now);
@@ -419,7 +421,8 @@ export default (function () {
   function tirer(a, p) { vise = null; charge = 0; if (!peutTirer() || !(p > 0.02)) return; ang = a; tirAt = performance.now(); CAM.annuler(); const m = { t: 'tir', a: Math.round(a * 1e4) / 1e4, p: Math.round(Math.min(1, p) * 1e3) / 1e3 }; if (lob) m.l = 1; send(m); if (lob) poserLob(false); }
   let glisse = null;                                       // geste en cours : { id, x, y }
   const PLEIN = () => Math.max(110, Math.min(230, (cv.clientWidth || 500) * 0.34));   // course du doigt pour un coup à fond (px)
-  const visee = (dx, dy) => { actEl.classList.add('discret'); const d = Math.hypot(dx, dy), p = Math.min(1, Math.max(0, d - 8) / PLEIN()); vise = p > 0.02 ? { a: Math.atan2(-dy, -dx), p, src: 'souris' } : null; };
+  const demiTour = () => (snap && snap.surp === 'inverse' ? Math.PI : 0);   // règle surprise : la balle part à l'opposé (la ligne, elle, montre le vrai coup)
+  const visee = (dx, dy) => { actEl.classList.add('discret'); const d = Math.hypot(dx, dy), p = Math.min(1, Math.max(0, d - 8) / PLEIN()); vise = p > 0.02 ? { a: Math.atan2(-dy, -dx) + demiTour(), p, src: 'souris' } : null; };
   const auMonde = e => { const r = cv.getBoundingClientRect(); return CAM.monde(e.clientX - r.left, e.clientY - r.top, r.width || 1); };
   const onDown = e => { unlockAudio(); if (rejeu(performance.now())) return; if (e.button > 0) farceK = -1; else if (farceK >= 0) { e.preventDefault(); if (peutFarce(farceK)) { const q = auMonde(e); send({ t: 'farce', k: farceK, x: Math.round(q[0]), y: Math.round(q[1]) }); } else farceK = -1; return; } if (e.button > 0) { glisse = null; vise = null; return; } if (!peutTirer()) return; e.preventDefault(); CAM.annuler(); glisse = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
   const onMove = e => { if (farceK >= 0) souris = auMonde(e); if (!glisse || e.pointerId !== glisse.id) return; if (!peutTirer()) { glisse = null; vise = null; return; } visee(e.clientX - glisse.x, e.clientY - glisse.y); };

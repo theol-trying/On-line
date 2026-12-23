@@ -20,6 +20,7 @@ import { createStreaks, createCallouts, streakText, createHitStop, drawFlash, dr
 import { creerDecors } from './decors.js';                            // neige, ville, jungle (le désert est peint ici même)
 import { creerMeteo, meteoDe, METEO } from './meteo.js';               // tempete de sable, blizzard, orage, averse : une manche sur deux
 import { createRalenti, dessinerVedette } from '../../ralenti.js';
+import { creerNoir } from '../../surprise.js';                    // règle surprise « Dans le noir »
 import { drawPodium, podiumEntries } from '../../podium.js';
 import { createDuelCam } from '../../camera-duel.js';
 import { createEcranFin } from '../../ecran-fin.js';                  // fin de manche en plein écran : boutons « Relancer » / « Accueil »
@@ -155,7 +156,7 @@ export default (function () {
   const rtread = {}; let TR = tread;                                          // odomètres du rejeu (séparés des vrais) ; TR = jeu d'odomètres courant
   let replaying = false, rframe = null, pendingEnd = null, podT0 = 0, duskLast = 0;   // rejeu en cours (aucun son/fx) ; image rejouée ; carte de fin différée ; début de l'animation du podium ; dernier crépuscule réel
   const LUM = creerLumieres(24);                        // flashs de lumière au sol (départs de tir, impacts, explosions, EMP)
-  const J = creerJournal({ ralenti: RL });                             // journal de manche : vies par siège + moments marquants (écran de fin)
+  const NOIR = creerNoir(), J = creerJournal({ ralenti: RL });                             // journal de manche : vies par siège + moments marquants (écran de fin)
   let roundMs = 0, lastPlayT = 0, livesKey = '', prevShells = null;
   let msgKilled = {}, msgBarrels = [];                  // contexte du message réseau en cours (destructions déjà comptées, barils sautés)
   const STK = createStreaks({ window: STREAK_MS });     // destructions enchaînées par tireur (doublé, triplé…)
@@ -1534,6 +1535,7 @@ export default (function () {
         ctx.restore();
       } else if (!fx) { rings.length = 0; parts.length = 0; }
       // la manche s'étire : le soleil se couche sur le désert (étalonnage par-dessus l'arène, sous la jauge et les écrans)
+      if (snap.surp === 'noir') { const m = mySeat >= 0 ? snap.players[mySeat] : null, t = m && ((tv && tv[mySeat]) || m); NOIR(ctx, -30, -30, ARENA + 60, ARENA + 60, snap, rp, now, m && m.playing && m.alive ? [[t.x, t.y, 150], [t.x + Math.cos(t.angle || 0) * 120, t.y + Math.sin(t.angle || 0) * 120, 105]] : null, A.reduceFx); }   // règle surprise : le phare du char
       if (dusk > 0) crepuscule(ctx, -20, -20, ARENA + 40, ARENA + 40, dusk, { soleil: 'gauche', force: (A.reduceFx ? 0.55 : 1) * (A.contrast ? 0.6 : 1) });
     }
     ctx.restore();                                     // fin de la caméra : tout ce qui suit (HUD, vignette, écrans, annonces) est à plat

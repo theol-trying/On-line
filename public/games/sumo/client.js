@@ -12,7 +12,8 @@ import { arenaSize } from '../../layout.js';   // taille du plateau : commune à
 import { lumiere, creerLumieres } from '../../lumiere.js';      // lanternes, charges, ondes et sorties éclairent l'argile
 import { crepuscule, creerDuel } from '../../crepuscule.js';               // le jour tombe à mesure que la paille se referme
 import { creerJournal, blocFin } from '../../finpartie.js';     // courbe du combat + meilleure action à l'écran de fin
-import { createRalenti, dessinerVedette } from '../../ralenti.js';               // ralenti du dernier coup (sortie décisive) rejoué à la fin de manche
+import { createRalenti, dessinerVedette } from '../../ralenti.js';
+import { creerNoir } from '../../surprise.js';                    // règle surprise « Dans le noir »               // ralenti du dernier coup (sortie décisive) rejoué à la fin de manche
 import { drawPodium, podiumEntries } from '../../podium.js';       // podium canvas de fin de manche (lutteurs dessinés par le jeu)
 import { createDuelCam } from '../../camera-duel.js';              // caméra de duel : zoom doux sur les deux derniers lutteurs
 import { creerSalle, creerArbitre, creerSable } from './salle.js';   // public assis, gyōji, sable qui garde les traces
@@ -106,7 +107,7 @@ export default (function () {
   const lastHit = {};                                   // anti-mitraillage des « don » : un contact tenu émet un choc par tick
   // éclairage, crépuscule, journal de manche (écran de fin) — tout est côté client, rien de plus sur le réseau
   const RL = createRalenti({ keepMs: 3000, windowMs: 1400, slow: 0.4, nom: s => nameOf(s), couleur: s => colSeat(s) });
-  const LUM = creerLumieres(24), J = creerJournal({ pas: 500, ralenti: RL });
+  const LUM = creerLumieres(24), J = creerJournal({ pas: 500, ralenti: RL }), NOIR = creerNoir();
   const PUBLIC = creerSalle({ rng, oval }), GYOJI = creerArbitre({ oval }), SABLE = creerSable();
   let TR = 36, VK = 0.89, cssW = 600, campsKey = '', camps = [], chocT = 0;   // salle : bande gagnée autour de [0, AR]² en reculant la vue de VK
   const versCadre = v => (v + TR) * VK;                 // repère arène → repère du cadre (textes et caméra, hors du recul)
@@ -1048,6 +1049,7 @@ export default (function () {
     } else { puffs.length = 0; salt.length = 0; sparks.length = 0; waves.length = 0; bursts.length = 0; flashes.length = 0; }
     drawTassels(now);
     if (!rf && snap && snap.gs !== 'lobby') GYOJI.parole(ctx, now, readable(13, cv, AR + 2 * TR, 9), DISP, AR);
+    if (snap) { const m = mySeat >= 0 ? snap.players[mySeat] : null, v = m && ((pv && pv[mySeat]) || m); NOIR(ctx, -TR - 30, -TR - 30, AR + 2 * TR + 60, AR + 2 * TR + 60, snap, rf, now, m && m.playing && m.alive ? [[v.x, v.y, 145]] : null, A.reduceFx); }   // règle surprise « Dans le noir »
     ctx.restore();                                          // fin de la caméra de duel
     // étalonnage jour → crépuscule par-dessus l'arène (débord de 24 u : la secousse ne découvre pas de bord clair)
     crepuscule(ctx, -24, -24, AR + 48, AR + 48, duskV, { soleil: 'haut', force: A.contrast ? 0.45 : A.reduceFx ? 0.55 : 1 });

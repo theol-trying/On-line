@@ -39,7 +39,7 @@ let srv = null, srvSorti = null, srvLog = '';
 // Stockage du test : un dossier temporaire, JAMAIS Upstash. Des manches se terminent pour de vrai ci-dessous
 // (le classement est donc écrit) : hériter d'un UPSTASH_* défini dans le terminal écrirait dans la clé de PROD.
 const TMP = mkdtempSync(join(tmpdir(), 'online-smoke-'));
-const ENV = { ...process.env, PORT: String(PORT), SMOKE_FAULT: '1', LEADERBOARD_FILE: join(TMP, 'leaderboard.json') };
+const ENV = { ...process.env, PORT: String(PORT), SMOKE_FAULT: '1', REGLE_SURPRISE: 'jamais', LEADERBOARD_FILE: join(TMP, 'leaderboard.json') };
 for (const k of ['UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'LEADERBOARD_KEY', 'AVATAR_KEY', 'ADMIN_KEY']) delete ENV[k];
 async function demarrerServeur() {
   srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: ENV });

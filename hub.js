@@ -3,6 +3,7 @@
 import crypto from 'crypto';
 import { attachWebSocket, wsFrame } from './ws.js';
 import { lbMsg, dirtyGames, anyDirty, clearDirty, reset, getAvatar, setAvatar, dailyMsg, dailyChanged, resetDaily, board, save, markDirty } from './leaderboard.js';
+import { creerSurprise, inverser } from './games/surprise.js';
 import { creerPronos } from './games/pronos.js';
 import pong from './games/pong/server.js';
 import tron from './games/tron/server.js';
@@ -75,14 +76,27 @@ const room = {
   memberById: id => members.find(m => m.id === id),
   broadcast(obj) { const s = JSON.stringify(obj); for (const m of members) if (m.conn.readyState === 1) m.conn.send(s); },
   send(m, obj) { if (m && m.conn.readyState === 1) m.conn.send(JSON.stringify(obj)); },
+  regle: '',                                   // règle surprise de la manche (public/regles.js), lue par les jeux dans startGame ; '' = aucune
 };
+
+// RÈGLE SURPRISE (23/12) : tirée ici juste avant chaque départ, quel que soit celui qui le demande. Si le jeu refuse de partir (pas assez
+// de joueurs…), la règle de la manche précédente reste affichée et rien n'est compté.
+const surprise = creerSurprise();
+let vite = 1;                                  // pas de jeu par pas d'horloge : 2 pendant « vitesse double » (la diffusion garde sa cadence)
+function lancer(ou, member) {
+  const avant = room.regle, bots0 = dernierJeu === activeId && dernierSnap ? dernierSnap.botCount | 0 : 0;
+  room.regle = surprise.tirer(activeId, members.filter(m => m.role === 'player').length + bots0, dailyOn && (activeId === 'tank' || activeId === 'bomb'), game && game.sansRegles ? game.sansRegles() : null);   // défi du jour : même carte pour tous, donc sans surprise
+  garde(ou, () => game.onMessage(member, { t: 'start' }));
+  if (game && !game.isIdle()) surprise.jouee(room.regle); else room.regle = avant;
+}
+function vitesse() { vite = gsCour === 'play' ? surprise.vitesse(room.regle, Date.now() - jeuDepuis) : 1; return vite; }
 
 const VITE = process.env.SALLE_VITE ? 0.1 : 1;  // test/salle.mjs seulement (variable absente en production) : délais d'absence et de tournoi dix fois plus courts
 const SYS = {};                                // pseudo-membre pour les messages SYSTÈME poussés aux jeux (jamais égal à un vrai membre -> seatOf renvoie -1)
 function applyDaily() { if (game) game.onMessage(SYS, { t: 'daily', on: dailyOn }); }   // re-poussé à chaque création de jeu : le réglage survit aux changements de jeu
 function ensureGame() { if (!game) { game = GAMES[activeId].create(room); applyDaily(); } }
 // s : siège dans le jeu actif (la page marque la carte du joueur) · abs : 1 = absent, 2 = un bot joue à sa place
-function roomMsg() { return { t: 'room', active: activeId, host: hostId(), daily: dailyOn, players: members.map(m => ({ id: m.id, name: m.name, role: m.role, ready: !!m.ready, s: m.siege, abs: m.absent || undefined })) }; }
+function roomMsg() { return { t: 'room', active: activeId, host: hostId(), daily: dailyOn, regles: surprise.reglage(), players: members.map(m => ({ id: m.id, name: m.name, role: m.role, ready: !!m.ready, s: m.siege, abs: m.absent || undefined })) }; }
 // Game master = détenteur de la clé ADMIN_KEY s'il est connecté, sinon le joueur ARRIVÉ LE PREMIER (repli).
 // Rang d'arrivée porté par l'identité (le jeton), pas par la position dans `members` : une reprise après F5
 // remettait le membre en fin de liste, et l'hôte de repli perdait son rôle au profit du suivant.
@@ -142,7 +156,7 @@ function departAuto(member) {
   if (tour) return false;                                                   // en tournoi, c'est le compte à rebours qui lance
   if (members.filter(m => m.role === 'player').length < 2 || !allReady()) return false;
   asseoirSpectateurs();
-  garde('départ automatique', () => game.onMessage(member, { t: 'start' }));
+  lancer('départ automatique', member);
   return true;
 }
 // Juste avant chaque départ (et après un changement de bots) : les spectateurs prennent les sièges libres, dans
@@ -207,7 +221,7 @@ function armerDepart(ms) { if (tour) { tour.depart = Date.now() + (ms || TOUR_DE
 function lancerManche() {
   tour.depart = 0;
   asseoirSpectateurs();
-  garde('départ du tournoi', () => game.onMessage(SYS, { t: 'start' }));
+  lancer('départ du tournoi', SYS);
   if (!tour || !game || !game.isIdle()) return;
   if (!tour.seul) { tour.seul = true; room.broadcast({ t: 'note', m: '🏆 Il manque un adversaire : invite quelqu\'un ou ajoute un bot, la manche partira toute seule' }); }
   armerDepart(5000);
@@ -230,9 +244,9 @@ function tickLoop() {
   let dt = now - lastT; lastT = now;
   if (dt > 250) dt = 250;                       // reprise après une pause longue : pas de rattrapage explosif
   acc += dt;
-  const pas = 1000 / curHz, hz0 = curHz;
-  let n = 0;
-  while (acc >= pas && n < 4 && curHz === hz0) { acc -= pas; step(); n++; }   // hz0 : step() peut changer de jeu (donc de cadence)
+  const hz0 = curHz;
+  let n = 0, pas = 1000 / (curHz * vitesse());
+  while (acc >= pas && n < 4 * vite && curHz === hz0) { acc -= pas; step(); n++; pas = 1000 / (curHz * vitesse()); }   // hz0 : step() peut changer de jeu (donc de cadence)
   if (acc > pas * 4) acc = 0;                   // retard irrattrapable : on repart proprement
 }
 function setLoop() {
@@ -312,7 +326,7 @@ function surveillerAbsents(snap) {
 
 // Pronostics des éliminés (games/pronos.js). Les réussites vont dans un classement à part, « pronos », montré sur la fiche joueur.
 const pronos = creerPronos();
-let dernierSnap = null;
+let dernierSnap = null, dernierJeu = '';
 function finPronos(snap) {
   const res = pronos.resultat(snap);
   if (!res.length) return;
@@ -331,7 +345,7 @@ function pick(id) {
   if (typeof id !== 'string' || !own(GAMES, id) || id === activeId) return;
   if (game && !game.isIdle()) return;          // changement de jeu autorisé seulement hors partie
   if (game && game.dispose) garde('fermeture du jeu', () => game.dispose());
-  activeId = id; game = null;
+  activeId = id; game = null; room.regle = '';
   garde('changement de jeu', () => { ensureGame(); for (const m of parRang()) joinGame(m); reposerBots(); });   // tout le monde rejoint le nouveau jeu, par ordre d'arrivée
   // Les « Prêt » valaient pour l'ANCIEN jeu : avec le départ automatique, le nouveau serait parti avant d'être réglé.
   for (const m of members) m.ready = false;
@@ -353,7 +367,7 @@ function incident(ou, e) {
   }
   incidentT = now;
   try { if (game && game.dispose) game.dispose(); } catch (e2) {}
-  game = null;
+  game = null; room.regle = '';
   try { ensureGame(); for (const m of parRang()) joinGame(m); reposerBots(); }
   catch (e3) { console.error('[hub] relance impossible : ' + ((e3 && e3.stack) || e3)); game = null; }
   fullNext = true; pendingFx = []; prevPlayers = null;
@@ -411,7 +425,7 @@ function step() {
   if (snap) {
     if (snap.gs === 'play' && gsCour !== 'play') jeuDepuis = Date.now();          // début de manche ou reprise après une pause : l'absence se compte à partir de là
     if (botsTouches) retenirBots(snap);
-    dernierSnap = snap;
+    dernierSnap = snap; dernierJeu = activeId;
     surveillerAbsents(snap);
     if (!game) return;                                                            // relance de sécurité pendant la surveillance
   }
@@ -439,9 +453,11 @@ function step() {
     const live = snap.gs === 'play' || snap.gs === 'countdown';
     const parts = (snap.connected || 0) + (snap.botCount || 0);
     const halve = live && curHz >= 60 && parts >= 7;      // Pong à 7 participants et + : 30 Hz (les clients interpolent)
-    const stride = live ? (halve ? 2 : 1) : Math.max(1, Math.round(curHz / 4));
+    // Vitesse double : un pas sur deux est diffusé, le débit et la cadence d'affichage ne changent pas. Sauf aux jeux à pas lent (Tron, Snake :
+    // une case par pas) : sauter un pas ferait couper les virages.
+    const lent = curHz <= 20, stride = live ? (halve ? 2 : 1) * (lent ? 1 : vite) : Math.max(1, Math.round(curHz / 4));
     if (frameNo % stride === 0) {
-      const full = { t: 'state', g: activeId, ...snap, fx: pendingFx, shz: Math.round(curHz / stride) };
+      const full = { t: 'state', g: activeId, ...snap, fx: pendingFx, shz: Math.round(curHz * vite / stride), surp: room.regle, sx: vite };
       pendingFx = [];
       // Filet d'instantané complet : ~10 s en jeu, 30 s hors jeu, et à chaque changement de phase (gs). Hors jeu
       // presque rien ne bouge : un onglet oublié dans le lobby recevait un état complet toutes les 2 s, 7,8 Mo/h
@@ -604,7 +620,8 @@ function wire(member) {                          // (re)branche les handlers d'u
         if (member.role === 'player' && !member.ready) { member.ready = true; broadcastRoom(); }
         if (!allReady()) { room.send(member, { t: 'notready', wait: pasPrets() }); return; }
       }
-      if (t === 'start' && game.isIdle()) asseoirSpectateurs();                            // sièges libres : pris juste avant le départ
+      if (t === 'start' && game.isIdle()) { asseoirSpectateurs(); lancer('départ', member); return; }   // sièges libres : pris juste avant le départ
+      if (room.regle === 'inverse' && gsCour !== 'lobby') m.m = inverser(activeId, m.m);
       try {
         // Panne SIMULÉE, pour le test de fumée seulement (variable absente en production) : vérifie le filet.
         if (process.env.SMOKE_FAULT && t === '__panne') throw new Error('panne simulée (test de fumée)');
@@ -630,7 +647,7 @@ function wire(member) {                          // (re)branche les handlers d'u
       if (member.role === 'spectator') { garde('création du jeu', ensureGame); if (game && game.isIdle()) { garde('arrivée', () => joinGame(member)); broadcastRoom(); } } // spectateur : tente de prendre un siège libéré (hors partie ; onJoin re-vérifie)
     } else if (m.t === 'forcestart') {
       if (tour) return;                              // en tournoi, le départ est automatique (« Démarrer » le devance)
-      if (member.id === hostId()) { garde('création du jeu', ensureGame); if (game && game.isIdle()) { asseoirSpectateurs(); garde('départ forcé', () => game.onMessage(member, { t: 'start' })); } } // l'hôte force le départ malgré des joueurs pas prêts
+      if (member.id === hostId()) { garde('création du jeu', ensureGame); if (game && game.isIdle()) { asseoirSpectateurs(); lancer('départ forcé', member); } } // l'hôte force le départ malgré des joueurs pas prêts
     } else if (m.t === 'kick') {
       // EXPULSER (ban 0 : coupé, peut revenir tout de suite) ou BANNIR (ban = 60 / 600 / 3600 s : reconnexions refusées
       // jusque-là) un joueur — clé admin seulement. Dans les deux cas il est prévenu et coupé SANS délai de grâce (son siège
@@ -669,6 +686,9 @@ function wire(member) {                          // (re)branche les handlers d'u
       if (member.id !== hostId()) { room.send(member, { t: 'denied' }); return; }   // réglage de plateforme : game master seulement
       dailyOn = !dailyOn; garde('défi du jour', () => { ensureGame(); applyDaily(); }); broadcastRoom();
       room.broadcast({ t: 'note', m: dailyOn ? '🎲 Défi du jour activé — même carte pour tout le monde aujourd\'hui' : '🎲 Défi du jour désactivé' });
+    } else if (m.t === 'regles') {
+      if (member.id !== hostId()) { room.send(member, { t: 'denied' }); return; }   // règles surprises : fréquence et règles écartées, au game master
+      differer(member, 'regles', 150, () => { surprise.regler(m); broadcastRoom(); });
     } else if (m.t === 'dayreq') {
       if (Date.now() - (member.dayreqT || 0) < 1000) return;                        // à l'ouverture du panneau : une fois par seconde suffit
       member.dayreqT = Date.now();

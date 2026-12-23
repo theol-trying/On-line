@@ -4,8 +4,9 @@ import { GW as GW0, GH as GH0, CELL } from '../../public/games/bomb/shared.js'; 
 // restent proportionnés), c'est le nombre de cases qui augmente. Dimensions IMPAIRES obligatoires :
 // le damier de piliers (x et y pairs) et les générateurs symétriques en dépendent.
 let GW = GW0, GH = GH0;
-function setGridB(n) {
-  const side = GW0 + 2 * Math.max(0, Math.min(3, Math.ceil((n - 4) / 2)));   // ≤4 j : 13 · 5-6 j : 15 · 7-8 j : 17 · 9-10 j : 19
+function setGridB(n, z = 1) {
+  let side = GW0 + 2 * Math.max(0, Math.min(3, Math.ceil((n - 4) / 2)));   // ≤4 j : 13 · 5-6 j : 15 · 7-8 j : 17 · 9-10 j : 19
+  if (z !== 1) side = 1 + 2 * Math.round((side * z - 1) / 2);      // règle surprise « tout petit » (13 → 19) ou « géants » (13 → 9), toujours impair
   if (side === GW) return;
   GW = side; GH = side;                           // le client dérive CELL et ARENA de gw/gh
   SD_SPIRAL = buildSpiral();                      // spirale de mort subite et anneau du mode revanche
@@ -13,6 +14,7 @@ function setGridB(n) {
 }
 import { board, pushHistory, save, markDirty, reset, bumpDaily } from '../../leaderboard.js';
 import { classerManche } from '../fin-manche.js';
+import { tailleRegle } from '../../public/regles.js';
 import { creerMatch } from '../match.js';
 import { dailyRng } from '../../dayseed.js';
 
@@ -170,6 +172,7 @@ export function createBomb(room) {
   }
   function startGame() {
     if (!editable() || !canStart()) return;
+    surp = room.regle || '';                           // règle surprise de cette manche (public/regles.js)
     for (const p of players) { p.playing = false; p.bot = false; p.alive = false; p.revenant = false; p.place = 0; p.kills = 0; }   // fantôme : siège hors nouvelle manche remis à zéro
     if (botCount > maxBots()) botCount = maxBots();
     const parts = players.filter(p => p.member);
@@ -181,7 +184,7 @@ export function createBomb(room) {
     const N = parts.length;
     if (!validModes(N).includes(mode)) mode = 'ffa';
     nteams = numTeamsFor(mode, N);
-    setGridB(N); SPAWNS = spawnsFor(N);          // grille + départs dimensionnés AVANT la génération (buildGrid réalloue `cells`)
+    setGridB(N, tailleRegle(surp)); SPAWNS = spawnsFor(N);          // grille + départs dimensionnés AVANT la génération (buildGrid réalloue `cells`)
     buildGrid(parts);
     nParts = N; deaths = 0; endTick = 0; winner = null; fx = []; bombs = []; blasts = []; pickups = []; sdIndex = 0; sd = false;
     parts.forEach((p, i) => {
@@ -349,8 +352,9 @@ export function createBomb(room) {
   }
 
   function addBlast(gx, gy, owner) { blasts.push({ gx, gy, until: tick + BLAST_TIME, owner }); }
+  let surp = '';                                      // règle surprise de la manche
   function maybeSpawnPickup(gx, gy) {
-    if (Math.random() >= PICK_PROB) return;
+    if (surp !== 'bonus' && Math.random() >= PICK_PROB) return;
     const bad = Math.random() < MALUS_RATIO;
     const pool = bad ? BAD : GOOD;
     pickups.push({ gx, gy, type: pool[Math.floor(Math.random() * pool.length)], bad });

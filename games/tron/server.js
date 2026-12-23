@@ -3,12 +3,13 @@ import { GW as GW0, GH as GH0 } from '../../public/games/tron/shared.js';
 // Grille À L'ÉCHELLE du nombre de participants : chaque joueur occupe un nombre FIXE de cases,
 // donc agrandir la grille réduit réellement l'encombrement (contrairement à Pong où ce serait un zoom).
 let GW = GW0, GH = GH0;
-function setGrid(n) {
-  const side = Math.min(92, Math.round(GW0 * (1 + 0.14 * (Math.max(2, n) - 2))));   // 2 j : 50 · 6 j : 76 · 8 j et + : 92 (plafond)
+function setGrid(n, z = 1) {
+  const side = Math.round(Math.min(92, Math.round(GW0 * (1 + 0.14 * (Math.max(2, n) - 2)))) * (z > 1 ? 1.3 : z));   // 2 j : 50 · 6 j : 76 · 8 j et + : 92 (plafond)
   GW = side; GH = side;
 }
 import { board, pushHistory, save, markDirty, reset, bumpDaily } from '../../leaderboard.js';
 import { classerManche } from '../fin-manche.js';
+import { tailleRegle } from '../../public/regles.js';
 import { creerMatch } from '../match.js';
 
 const GID = 'tron';
@@ -140,6 +141,7 @@ export function createTron(room) {
 
   function startGame() {
     if (!editable() || !canStart()) return;
+    surp = room.regle || '';                           // règle surprise de cette manche (public/regles.js)
     // sièges ne participant pas à cette manche (ex. vainqueur parti sur l'écran de fin) : remis à zéro,
     // sinon leur ancien alive=true/cells en fait des « motos fantômes » dans la manche suivante (update()
     // ne filtre que sur alive, pas playing). spawnPlayers() réinitialise ensuite les VRAIS participants.
@@ -156,7 +158,7 @@ export function createTron(room) {
     nteams = numTeamsFor(mode, N);
     parts.forEach((p, i) => { p.playing = true; p.team = i % nteams; });
     nParts = N; deaths = 0; endTick = 0; winner = null; fx = []; shrinkLevel = 0;
-    setGrid(N);                                        // grille dimensionnée AVANT le placement
+    setGrid(N, tailleRegle(surp));                                        // grille dimensionnée AVANT le placement
     spawnPlayers(parts);
     round++; tick = 0; countdownUntil = COUNTDOWN_TICKS; gameState = 'countdown';
   }
@@ -340,8 +342,9 @@ export function createTron(room) {
     for (const p of players) if (p.alive) { const h = head(p); if (h.x < L || h.y < L || h.x >= GW - L || h.y >= GH - L) killCycle(p, -1, h.x, h.y); }
     pickups = pickups.filter(pk => !(pk.gx < L || pk.gy < L || pk.gx >= GW - L || pk.gy >= GH - L)); // retire les bonus avalés par le mur
   }
+  let surp = '';                                      // règle surprise de la manche
   function spawnPickup() {
-    if (pickups.length >= MAX_PU) return;
+    if (pickups.length >= (surp === 'bonus' ? 18 : MAX_PU)) return;
     for (let tries = 0; tries < 12; tries++) {
       const gx = 1 + Math.floor(Math.random() * (GW - 2)), gy = 1 + Math.floor(Math.random() * (GH - 2));
       if (gx <= shrinkLevel || gy <= shrinkLevel || gx >= GW - shrinkLevel || gy >= GH - shrinkLevel) continue;
@@ -380,7 +383,7 @@ export function createTron(room) {
     if (fadeMode) for (const p of players) if (p.alive) {
       while (p.cells.length > TRAIL_LIFE) { const c = p.cells.shift(); const k = key(c.x, c.y); if (occupied.get(k) === p.seat) occupied.delete(k); }
     }
-    if (tick % PU_EVERY === 0) spawnPickup();
+    if (tick % (surp === 'bonus' ? 8 : PU_EVERY) === 0) spawnPickup();
     if (aliveTeams().size <= 1) endRound();   // équipes : fin dès qu'un seul camp reste (pas seulement un seul joueur)
   }
 

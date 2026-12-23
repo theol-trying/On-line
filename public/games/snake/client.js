@@ -14,7 +14,8 @@ import { lumiere, creerLumieres } from '../../lumiere.js';        // lueurs sur 
 import { crepuscule, creerDuel } from '../../crepuscule.js';                 // le jardin passe du jour au crépuscule quand la manche s'achève
 import { creerJournal, blocFin } from '../../finpartie.js';
 import { createStreaks, createCallouts, streakText, createHitStop, drawFlash, drawDanger, drawSeatChip, readable, hudK } from '../../exploits.js';   // aides visuelles partagées (séries, arrêt sur image, vignette, pastilles, lisibilité)
-import { createRalenti, dessinerVedette } from '../../ralenti.js';                    // ralenti du moment décisif : derniers instantanés rejoués au ralenti à la fin de manche
+import { createRalenti, dessinerVedette } from '../../ralenti.js';
+import { creerNoir } from '../../surprise.js';                    // règle surprise « Dans le noir »                    // ralenti du moment décisif : derniers instantanés rejoués au ralenti à la fin de manche
 import { drawPodium, podiumEntries } from '../../podium.js';       // podium de fin dessiné au canvas (têtes de serpent)
 import { createEcranFin } from '../../ecran-fin.js';               // fin de manche en plein écran + boutons « Relancer » / « Accueil »
 import { boutonMatch, texteMatch, balleDeMatch, titreFin, pastillesTexte } from '../../match.js';   // match en N manches (bouton GM, chip, balle de match, titre, pastilles)
@@ -219,7 +220,7 @@ export default (function () {
   let dusk = 0, playMs = 0;
   let SC = 1, CSC = 1;                              // pixels (écran réel / CSS) par unité d'arène, mis à jour à chaque image
   // journal de manche (écran de fin) : séries, séries de pommes, festins, arrêts
-  const RL = createRalenti({ keepMs: 3000, windowMs: 1400, slow: 0.4, nom: s => nameOf(s), couleur: s => colSeat(s) }), J = creerJournal({ ralenti: RL });
+  const RL = createRalenti({ keepMs: 3000, windowMs: 1400, slow: 0.4, nom: s => nameOf(s), couleur: s => colSeat(s) }), J = creerJournal({ ralenti: RL }), NOIR = creerNoir();
   let jRound = -1, jLast = -1e12;
   const eatLast = new Float64Array(MAX_SEATS), eatRun = new Uint16Array(MAX_SEATS), eatBest = new Uint16Array(MAX_SEATS);
   const feast = new Uint16Array(MAX_SEATS), killsBy = new Uint16Array(MAX_SEATS), lenMax = new Uint16Array(MAX_SEATS);
@@ -1363,6 +1364,7 @@ export default (function () {
     }
     if (!rf) drawFx(now, kdt);                      // rejeu : ni particules ni éclats (ceux de la vraie fin sont purgés à la sortie)
     if (dusk > 0.01) { plein(); crepuscule(ctx, 0, 0, ARENA, ARENA, dusk, { soleil: 'gauche', force: A.contrast || A.reduceFx ? 0.6 : 1 }); grille(); }   // étalonnage sur sol + pièces, bordure comprise
+    if (snap) { const m = mySeat >= 0 ? snap.players[mySeat] : null; NOIR(ctx, -20, -20, ARENA + 40, ARENA + 40, snap, rf, now, m && m.alive && HON[mySeat] ? [[HX[mySeat], HY[mySeat], ARENA * 0.24]] : null, A.reduceFx); }   // règle surprise « Dans le noir »
     if (snap && snap.gs === 'play') {               // vignette de danger : ma tête va toucher quelque chose au prochain pas (figée, sans pulsation, en « réduire les effets »)
       dangerK = soft ? dangerK + (dangerT - dangerK) * Math.min(1, dtm / 90) : dangerT * 0.6;
       if (dangerK > 0.03) drawDanger(ctx, ARENA, ARENA, dangerK * (A.contrast ? 1 : 0.8), soft ? now : 0);
@@ -1436,7 +1438,7 @@ export default (function () {
     const d = DIR_KEYS[e.code]; if (d && !e.repeat) { send({ t: 'dir', d }); echoVirage(d); }   // la répétition auto renvoyait la même direction ~30×/s pour rien
   };
   function dpad(id, d) { const el = $(id); if (!el) return; el.addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); send({ t: 'dir', d }); echoVirage(d); }); }
-  function echoVirage(d) { const me = snap && mySeat >= 0 && snap.players ? snap.players[mySeat] : null; if (me && me.alive && HON[mySeat]) ECHO.appui(d, HDX[mySeat], HDY[mySeat], false); }
+  function echoVirage(d) { if (snap && snap.surp === 'inverse') d = { up: 'down', down: 'up', left: 'right', right: 'left' }[d]; const me = snap && mySeat >= 0 && snap.players ? snap.players[mySeat] : null; if (me && me.alive && HON[mySeat]) ECHO.appui(d, HDX[mySeat], HDY[mySeat], false); }
 
   // Les boutons du DOM sont STATIQUES et le module est un singleton (import() en cache) : init() est
   // rappelé à chaque retour sur le jeu. Sans ce drapeau, chaque retour rebranchait les écouteurs sans
