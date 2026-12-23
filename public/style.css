@@ -374,7 +374,7 @@ body.playing.dock.game-micro .stage{ --amb:#0d1020;            /* damier de drap
   background-size:auto, 64px 64px, 64px 64px; background-position:0 0, 0 0, 32px 32px; }
 body.flat.playing.dock.game-micro .stage{ background-image:none; }
 body.playing.dock.game-golf .stage{ --amb:#12301a; background-image:radial-gradient(60% 45% at 50% 50%, rgba(170,240,140,.10), transparent 70%), repeating-linear-gradient(118deg, rgba(255,255,255,.022) 0 44px, transparent 44px 88px); }   /* bandes de tonte à peine visibles ; la couleur suit le monde du trou */
-body.playing.dock.game-golf[data-mgth=pirate] .stage{ --amb:#4a3818; } body.playing.dock.game-golf[data-mgth=banquise] .stage{ --amb:#1d3a56; } body.playing.dock.game-golf[data-mgth=espace] .stage{ --amb:#0a0c26; }
+body.playing.dock.game-golf[data-mgth=pirate] .stage{ --amb:#4a3818; } body.playing.dock.game-golf[data-mgth=banquise] .stage{ --amb:#1d3a56; } body.playing.dock.game-golf[data-mgth=espace] .stage{ --amb:#0a0c26; } body.playing.dock.game-golf[data-mgth=manoir] .stage{ --amb:#191228; } body.playing.dock.game-golf[data-mgth=fete] .stage{ --amb:#2a1c4a; }
 body.flat.playing.dock.game-golf .stage{ background-image:none; }
 body.flat.playing.dock .stage{ -webkit-animation:none; animation:none; }
 body.flat.playing.dock.game-pong .stage{ background-image:none; }   /* Pong ne dessine pas non plus d'étoiles en effets réduits */
@@ -837,6 +837,14 @@ body.game-golf[data-mgth=espace]:not(.flat)::before{ background:
   radial-gradient(circle at 20% 30%, rgba(255,255,255,.85) 0 1px, transparent 1.6px) 0 0/170px 130px,
   radial-gradient(circle at 70% 60%, rgba(255,255,255,.55) 0 1px, transparent 1.5px) 40px 20px/230px 190px,
   linear-gradient(180deg,#070a22,#10143a 60%,#090b22); }
+body.game-golf[data-mgth=manoir]:not(.flat)::before{ background:
+  radial-gradient(circle at 80% 14%, rgba(255,246,214,.9) 0 3.4vw, rgba(255,246,214,.16) 3.6vw 7vw, transparent 12vw),
+  radial-gradient(60vw 20vw at 20% 88%, rgba(150,170,210,.2), transparent 66%), radial-gradient(50vw 16vw at 84% 74%, rgba(150,170,210,.16), transparent 66%),
+  linear-gradient(180deg,#120c26,#241a40 55%,#171f26); }
+body.game-golf[data-mgth=fete]:not(.flat)::before{ background:
+  radial-gradient(circle at 50% 50%, rgba(255,210,90,.85) 0 2.4px, rgba(255,170,60,.25) 3px 7px, transparent 8px) 0 0/120px 88px,
+  repeating-linear-gradient(90deg, rgba(226,59,78,.2) 0 5vw, rgba(255,244,226,.05) 5vw 10vw),
+  linear-gradient(180deg,#1d1440,#43235c 60%,#6d2a4c); }
 body.game-golf .logo, body.game-golf .shead h3, body.game-golf .etitle, body.game-golf .bann, body.game-golf .champ,
 body.game-golf button.primary, body.game-golf #tourBar, body.game-golf #readyBar .rbtn, body.game-golf .settings h4,
 body.game-golf .gtab, body.game-golf .ghosttab, body.game-golf #xfade{ font-weight:400; }   /* Chewy n'existe qu'en graisse 400 */
@@ -848,6 +856,19 @@ body.game-golf .logo{ letter-spacing:.06em; background:linear-gradient(92deg,#ff
 body.game-golf .shead{ border-bottom-color:rgba(255,207,63,.36); }
 body.game-golf:not(.flat) canvas{ box-shadow:0 16px 50px rgba(0,0,0,.55),0 0 46px -6px rgba(190,255,160,.22); }
 #mgc{ touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; cursor:crosshair; }   /* on vise en tirant sur le terrain */
+/* commandes posées sur le bas du terrain : putt / lob, objet, farces, vue d'ensemble (pas de gap flex : vieux iOS) */
+.mgact{ position:absolute; left:0; right:0; bottom:8px; display:flex; justify-content:center; flex-wrap:wrap; z-index:4; pointer-events:none; }
+.mgact.hidden, .mgact button.hidden{ display:none; }
+.mgact button{ pointer-events:auto; margin:0 4px; padding:7px 13px; min-height:40px; font-size:14px; font-weight:700; line-height:1.1; color:#f6fff0; background:rgba(12,28,22,.86); border:2px solid rgba(236,255,226,.38); border-radius:12px; cursor:pointer;
+  -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; touch-action:manipulation; }
+.mgact button.on{ background:linear-gradient(180deg,#ffd95a,#f2a91e); color:#2a1c04; border-color:#fff2b8; }
+.mgact button.vide{ opacity:.45; }
+.mgact.discret button{ opacity:.16; pointer-events:none; }                  /* pendant la visée : le bas du terrain reste lisible */
+.mgact kbd{ display:inline-block; margin-left:8px; padding:1px 6px; border-radius:5px; font:700 11px system-ui,sans-serif; color:inherit; background:rgba(255,255,255,.16); border:1px solid currentColor; opacity:.8; }
+body:not(.flat) .mgact #mgObjet.on{ -webkit-animation:mgpret 1s ease-in-out infinite alternate; animation:mgpret 1s ease-in-out infinite alternate; }
+@-webkit-keyframes mgpret{ from{ box-shadow:0 0 0 0 rgba(255,217,90,.7); } to{ box-shadow:0 0 0 7px rgba(255,217,90,0); } }
+@keyframes mgpret{ from{ box-shadow:0 0 0 0 rgba(255,217,90,.7); } to{ box-shadow:0 0 0 7px rgba(255,217,90,0); } }
+@media (max-width:600px){ .mgact{ bottom:4px; } .mgact button{ margin:0 3px; padding:5px 9px; min-height:36px; font-size:12.5px; } }
 
 @media (max-width:600px){                          /* joystick : on tire en arrière et on relâche, le bouton ⛳ ne sert qu'avec la croix */
   body.game-golf:not(.pad-croix) #golf-root .gpad .acts{ display:none; }

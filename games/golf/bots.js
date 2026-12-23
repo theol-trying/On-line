@@ -1,6 +1,6 @@
 // Bots du MINI-GOLF : ils essaient des coups « dans leur tête » avec la vraie physique, quelques-uns par tick, et jouent le meilleur
 // avec la maladresse de leur niveau. Le serveur partage le nombre d'essais par tick entre tous les bots, pour ne jamais allonger son tick.
-import { simuler, distance, trouEn, rayonZone, pas, mobiles, balleNeuve, frapper, copierEffets } from '../../public/games/golf/physique.js';
+import { simuler, distance, trouEn, rayonZone, pas, mobiles, balleNeuve, frapper, copierEffets, F_ARENE } from '../../public/games/golf/physique.js';
 import { V0, BR } from '../../public/games/golf/shared.js';
 
 // essais par coup · erreur d'angle (rad) et de force (fraction) · réflexion en ticks [min, max]
@@ -15,7 +15,7 @@ const RIEN = [];
 
 // eff : effets armés pour ce coup (objets, malus), les mêmes que ceux de la vraie balle
 export function commencer(H, b, niveau, tick, eff) {
-  const N = NIVEAUX[niveau] || NIVEAUX[1], quand = tick + Math.round(N.pense[0] + Math.random() * (N.pense[1] - N.pense[0]));
+  const N = NIVEAUX[niveau] || NIVEAUX[1], quand = tick + Math.round((N.pense[0] + Math.random() * (N.pense[1] - N.pense[0])) * (H.arene ? 1.7 : 1));
   if (H.lobUtile === undefined) H.lobUtile = H.ilots.length > 0 || H.z.some(z => z.k === 'eau' || z.k === 'vide') || !!H.o;
   return { quand, n: 0, max: H.arene ? Math.round(N.essais * 0.7) : N.essais, mieux: 1e9, a: 0, p: 0.3, l: false, N, eff: eff || null, cibles: null };
 }
@@ -39,13 +39,15 @@ function essayerArene(H, b, ia) {
   if (C.length && ia.n > 0) { q = C[(Math.random() * C.length) | 0]; a = Math.atan2(q.y - b.y, q.x - b.x) + gauss() * 0.05; p = 0.25 + 0.7 * Math.random(); if (ia.mieux < -300 && ia.n > ia.max * 0.6) { a = ia.a + gauss() * 0.03; p = Math.max(0.05, Math.min(1, ia.p + gauss() * 0.08)); } }
   else { a = Math.atan2(cy - b.y, cx - b.x); p = forcePour(Math.hypot(cx - b.x, cy - b.y) * 0.6); }
   ia.n++;
-  const moi = balleNeuve(b.x, b.y); if (ia.eff) copierEffets(ia.eff, moi); frapper(moi, a, p); let lui = null, t = 0;
+  const moi = balleNeuve(b.x, b.y); if (ia.eff) copierEffets(ia.eff, moi); frapper(moi, a, p, false, F_ARENE); let lui = null, t = 0;
   for (; t < 130 && ((!moi.repos && !moi.perdue) || (lui && !lui.repos && !lui.perdue)); t++) {
     const T = ia.quand + t, M = H.m.length ? mobiles(H, T) : RIEN; if (!moi.repos && !moi.perdue) pas(H, moi, M, null, T); if (lui && !lui.perdue) pas(H, lui, M, null, T);
     if (!lui && !moi.perdue) for (const c of C) { const dx = c.x - moi.x, dy = c.y - moi.y, d = Math.hypot(dx, dy); if (d < 2 * BR && d > 0.01) { const nx = dx / d, ny = dy / d, vn = moi.vx * nx + moi.vy * ny; if (vn <= 0) continue; lui = balleNeuve(c.x, c.y); lui.repos = false; lui.vx = nx * vn * 0.95; lui.vy = ny * vn * 0.95; moi.vx -= nx * vn * 0.95; moi.vy -= ny * vn * 0.95; break; } }
   }
   const R = rayonZone(ile, ia.quand + t + 60), dm = Math.hypot(moi.x - cx, moi.y - cy);
-  const note = (moi.perdue ? 900 : dm * 0.5 + (dm > R - 35 ? 260 : 0)) + (lui ? (lui.perdue ? -1000 : -120 - Math.hypot(lui.x - cx, lui.y - cy) * 0.6) : 0);
+  // et s'il ratait sa cible ? un coup qui finirait à l'eau dans le vide ne se tente que si le gain est grand
+  const vide = lui && !moi.perdue ? simuler(H, b.x, b.y, a, p, ia.quand, 130, false, ia.eff).perdue : false;
+  const note = (vide ? 420 : 0) + (moi.perdue ? 900 : dm * 0.5 + (dm > R - 35 ? 260 : 0)) + (lui ? (lui.perdue ? -1000 : -120 - Math.hypot(lui.x - cx, lui.y - cy) * 0.6) : 0);
   if (note < ia.mieux) { ia.mieux = note; ia.a = a; ia.p = p; ia.l = false; }
 }
 export function coup(ia) { return { a: ia.a + gauss() * ia.N.ang, p: Math.max(0.04, Math.min(1, ia.p * (1 + gauss() * ia.N.force))), l: ia.l }; }

@@ -10,7 +10,7 @@
 import { AR, BR, TICK_HZ, MAXC, TROU_S, GRAND_S, DELAI_S, CARTE_S, LONGUEURS, penalite, REGLES, OBJETS, COURSE, ELIM, BATAILLE, MEILLEURE, RAMASSE, RAYON_PLOT, RAYON_RAFALE,
   O_SUPER, O_COLLE, O_FANTOME, O_GEANTE, O_VENT, O_BROUILLE, O_RETRECI, O_SAVON, O_ANNULE, O_AIMANT, O_VISEE, M_VENT, M_BROUILLE, M_RETRECI, M_SAVON } from '../../public/games/golf/shared.js';
 import { TROUS, PARCOURS, cleTrou } from '../../public/games/golf/parcours.js';
-import { construire, mobiles, pas, frapper, distance, trouEn, zoneEn, dansPoly, dansIlot, balleNeuve, effacerEffets, copierEffets, rayon } from '../../public/games/golf/physique.js';
+import { construire, mobiles, pas, frapper, distance, trouEn, zoneEn, dansPoly, dansIlot, balleNeuve, effacerEffets, copierEffets, rayon, F_ARENE } from '../../public/games/golf/physique.js';
 import { commencer, essayer, coup, gauss } from './bots.js';
 import { board, pushHistory, save, markDirty, reset, bumpDaily } from '../../leaderboard.js';
 import { classerManche } from '../fin-manche.js';
@@ -38,6 +38,7 @@ const r1 = v => Math.round(v * 10) / 10;
 const finite = v => typeof v === 'number' && Number.isFinite(v);
 const CACHE = new Map();                                    // trous construits (géométrie, carte des distances) : une seule fois par serveur
 const trouPret = i => { let H = CACHE.get(i); if (!H) { H = construire(TROUS[i]); CACHE.set(i, H); } return H; };
+const ESSAI = (process.env.GOLF_TROUS || '').split(',').filter(Boolean).map(Number).filter(i => TROUS[i]);   // mise au point : GOLF_TROUS=5,11,29 node server.js impose ces trous (numéros de parcours.js, à partir de 0)
 const melange = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 export function createGolf(room) {
@@ -100,6 +101,7 @@ export function createGolf(room) {
   /* ---- trous ---- */
   function nbTrousElim() { let n = nteams, k = 0; while (n > 1 && k < 9) { n -= n > 6 ? 2 : 1; k++; } return Math.max(1, k); }
   function tirerTrous() {
+    if (ESSAI.length && (regle === BATAILLE) === !!TROUS[ESSAI[0]].arene) return ESSAI.slice();
     if (regle === BATAILLE) { const A = TROUS.map((_, i) => i).filter(i => TROUS[i].arene); let L = []; while (L.length < longueur) L = L.concat(melange(A.slice())); return L.slice(0, longueur); }
     const n = regle === ELIM ? nbTrousElim() : longueur, tous = TROUS.map((_, i) => i).filter(i => !TROUS[i].arene), th = parcoursSel === 0 ? Math.floor(Math.random() * PARCOURS.length) : parcoursSel - 1;
     let L = th < PARCOURS.length ? melange(tous.filter(i => TROUS[i].th === th)) : melange(tous);
@@ -193,7 +195,7 @@ export function createGolf(room) {
   function tirer(p, a, f, lob) {
     if (!p.playing || !p.alive || p.st !== 0 || !p.b.repos || carteFin || finPrevue || (!H.arene && p.c >= MAXC)) return false;
     p.avant = { x: p.b.x, y: p.b.y, c: p.c }; p.sx = p.b.x; p.sy = p.b.y; if (lob) { a += gauss() * LOB_ANG; f = Math.max(0.02, Math.min(1, f * (1 + gauss() * LOB_FORCE))); }
-    effacerEffets(p.b); copierEffets(effets(p), p.b); frapper(p.b, a, f, lob); p.st = 1; p.c++; p.gratuit = false; p.fantome = false; p.ia = null;
+    effacerEffets(p.b); copierEffets(effets(p), p.b); frapper(p.b, a, f, lob, H.arene ? F_ARENE : 1); p.st = 1; p.c++; p.gratuit = false; p.fantome = false; p.ia = null;
     pend.push({ type: 'tir', x: r1(p.sx), y: r1(p.sy), seat: p.seat, p: Math.round(f * 100) / 100, l: lob ? 1 : 0, o: p.arm }); return true;
   }
   function plouf(p, k) {
@@ -227,7 +229,7 @@ export function createGolf(room) {
       const dx = q.b.x - p.b.x, dy = q.b.y - p.b.y, D = rayon(p.b) + rayon(q.b); if (Math.abs(dx) >= D || Math.abs(dy) >= D || Math.abs((p.b.z || 0) - (q.b.z || 0)) > D * 0.8) continue; const d = Math.hypot(dx, dy); if (d >= D || d < 1e-6) continue;
       const nx = dx / d, ny = dy / d, e = D - d, vn = (p.b.vx - q.b.vx) * nx + (p.b.vy - q.b.vy) * ny;
       if (vn <= 0) continue;                                // déjà en train de s'écarter ; deux balles au repos superposées restent jouables
-      const ip = p.b.gea ? 0.25 : 1, iq = q.b.gea ? 0.25 : 1, S = ip + iq, k = 1.9 * vn / S;
+      const ip = p.b.gea ? 0.25 : 1, iq = q.b.gea ? 0.25 : 1, S = ip + iq, k = (H.arene ? 1.7 : 1.9) * vn / S;
       p.b.x -= nx * e * ip / S; p.b.y -= ny * e * ip / S; q.b.x += nx * e * iq / S; q.b.y += ny * e * iq / S;
       p.b.vx -= k * ip * nx; p.b.vy -= k * ip * ny; q.b.vx += k * iq * nx; q.b.vy += k * iq * ny; reveiller(p, q.seat); reveiller(q, p.seat);
       if (vn > 1) fx.push({ type: 'choc', x: r1((p.b.x + q.b.x) / 2), y: r1((p.b.y + q.b.y) / 2), v: r1(vn), seat: p.seat, to: q.seat });

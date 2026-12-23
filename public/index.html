@@ -605,6 +605,9 @@
     <div class="stage"><div class="canvas-wrap">
       <canvas id="mgc" width="600" height="600"></canvas>
       <div id="mgBanner" class="banner-mid"></div>
+      <div id="mgActions" class="mgact hidden">
+        <button id="mgLob" tabindex="-1" aria-label="coup roulé ou coup lobé">⛳ Putt</button><button id="mgObjet" tabindex="-1" aria-label="utiliser l'objet">🎁</button><button id="mgObst" class="hidden" tabindex="-1" aria-label="poser un obstacle">🚧</button><button id="mgRafale" class="hidden" tabindex="-1" aria-label="souffler une rafale">🌬️</button><button id="mgVue" class="hidden" tabindex="-1" aria-label="voir tout le trou">🗺️</button>
+      </div>
       <div id="mgEnd" class="endscreen hidden"></div>
     </div></div>
     <div id="mgHud" class="hud"></div>
@@ -618,12 +621,14 @@
       <button class="gm" id="mgParcours">🎲 Au hasard</button>
       <button class="gm" id="mgTrous">⛳ 3 trous</button>
       <button class="gm" id="mgRegle">🔢 Règle : coups</button>
+      <button class="gm" id="mgObjets">🎁 Objets : oui</button>
       <button class="gm" id="mgChocs">💥 Chocs : oui</button>
+      <button id="mgFantome" title="la balle translucide de ta meilleure partie sur chaque trou">👻 Fantôme : oui</button>
       <button id="mgHelp">❔ Règles</button>
       <button id="mgLbBtn">🏆 Classement</button>
     </div>
     <div class="help">
-      <b>Clique, tire en arrière, relâche</b> (n'importe où sur le terrain) · au clavier : <b>← →</b> pour viser, <b>Espace</b> maintenu pour doser la force · <b>P / Échap</b> = pause.
+      <b>Clique, tire en arrière, relâche</b> (n'importe où sur le terrain) · au clavier : <b>← →</b> pour viser, <b>Espace</b> maintenu pour doser la force · <b>↑ / ↓</b> coup lobé / roulé · <b>E</b> objet · <b>P / Échap</b> = pause.
       Tout le monde joue en même temps : pas besoin d'attendre son tour !
     </div>
     <div class="gpad">
@@ -645,17 +650,31 @@
         <h4>Principe</h4>
         <div class="legrow"><span>⛳</span><b>Rentre ta balle en un minimum de coups</b> — tout le monde joue <b>en même temps</b> sur le même trou. Dès que ta balle s'arrête, tu peux rejouer</div>
         <div class="legrow"><span>🎯</span><b>Viser</b> — clique ou pose le doigt, <b>tire en arrière</b> comme un lance-pierre, relâche. Les pointillés montrent le vrai trajet, rebonds compris. Échap ou clic droit annule</div>
-        <div class="legrow"><span>⏱</span><b>60 secondes</b> par trou ; quand la moitié des joueurs (hors bots) ont fini, il ne reste que <b>20 s</b>. 10 coups au plus. Un trou non terminé coûte tes coups <b>+ 2</b> (au moins par + 3)</div>
+        <div class="legrow"><span>🪁</span><b>Coup lobé</b> (↑, ou le bouton ⛳ sur le terrain) — la balle s'envole : elle survole l'eau, les murets et les pièges, jamais la bordure. Moins précis : le cercle montre où elle peut retomber</div>
+        <div class="legrow"><span>⏱</span><b>60 secondes</b> par trou (90 s pour un grand trou) ; quand la moitié des joueurs (hors bots) ont fini, il ne reste que <b>20 s</b>. 10 coups au plus. Un trou non terminé coûte tes coups <b>+ 2</b> (au moins par + 3)</div>
         <div class="legrow"><span>💥</span><b>Les balles se cognent</b> : pousse celle des autres… une balle poussée à l'eau est replacée sans pénalité</div>
         <h4>Le terrain</h4>
         <div class="legrow"><span>💦</span><b>Eau et trou noir</b> — balle replacée là où tu as frappé, <b>+ 1 coup</b></div>
         <div class="legrow"><span>🏖️</span><b>Sable</b> : freine fort · <b>Glace</b> : glisse longtemps · <b>Pente</b> : la balle dévie dans le sens des flèches</div>
         <div class="legrow"><span>🍄</span><b>Champignons, tonneaux</b> : renvoient la balle · <b>Tapis à chevrons</b> : turbo · <b>Tuyaux</b> : même couleur = même tunnel</div>
         <div class="legrow"><span>🪐</span><b>Astres</b> (La Station) : attirent ou repoussent la balle dans leur cercle</div>
+        <div class="legrow"><span>💣</span><b>Canon</b> : entre dedans, il te tire plus loin · <b>Tapis roulant</b> et <b>plateau tournant</b> : emportent la balle · <b>Bouton rouge</b> : ouvre la porte quelques secondes · certains <b>trous se promènent</b></div>
+        <div class="legrow"><span>🗺️</span><b>Grands trous</b> — la caméra suit ta balle, le plan est en haut à droite ; <b>V</b> ou 🗺️ pour tout voir</div>
+        <h4>Objets 🎁</h4>
+        <div class="legrow"><span>🎁</span>Roule sur une boîte pour ramasser <b>un objet</b>, puis <b>E</b> ou le bouton pour l'utiliser. <b>Bonus</b> pour ton prochain coup : 🚀 super-putt, 🍯 balle collante, 👻 balle fantôme (traverse les murets), 🎳 balle géante, 🧲 aimant, 🔭 longue-vue</div>
+        <div class="legrow"><span>😈</span><b>Malus</b> pour le prochain coup des autres : 🌬️ vent, 😵 visée brouillée, 🤏 trou rétréci, 🧼 sol savonneux · <b>↩️ Coup annulé</b> efface ton dernier coup</div>
+        <div class="legrow"><span>🚧</span><b>Farceur</b> — une fois rentré (ou éliminé), gêne ceux qui jouent encore : <b>1</b> pose un obstacle, <b>2</b> souffle une rafale, puis clique sur le terrain</div>
+        <h4>Les cinq règles</h4>
+        <div class="legrow"><span>🔢</span><b>Coups</b> : le plus petit total gagne (à égalité, le plus rapide) · <b>🏁 Course</b> : le premier dans le trou marque le plus de points</div>
+        <div class="legrow"><span>💀</span><b>Élimination</b> : le dernier de chaque trou quitte le parcours (les deux derniers à plus de 6), jusqu'au dernier en lice</div>
+        <div class="legrow"><span>🌊</span><b>Bataille</b> : un îlot, pas de trou. Pousse les autres à l'eau ; plus tu tiens, plus tu marques. L'îlot rétrécit à partir de 25 s</div>
+        <div class="legrow"><span>🤝</span><b>Meilleure balle</b> (équipes) : chacun joue, puis toute l'équipe repart de la balle la mieux placée</div>
+        <h4>Records et fantôme</h4>
+        <div class="legrow"><span>🏅</span>Le record de chaque trou (coups et temps) est inscrit au classement, même en solo — jamais avec un objet. <b>👻</b> : la balle translucide de ta meilleure partie, sur cet appareil</div>
         <h4>Options du game master</h4>
-        <div class="legrow"><span>🗺️</span><b>Parcours</b> — Jardin, Crique, Banquise, Station, au hasard, ou grand mélange des 20 trous · <b>3, 6 ou 9 trous</b></div>
-        <div class="legrow"><span>🏁</span><b>Règle</b> — <b>coups</b> : le plus petit total gagne (à égalité, le plus rapide). <b>course</b> : le premier dans le trou marque le plus de points</div>
-        <div class="note">Seul, tu peux t'entraîner : rien n'est inscrit au classement.</div>
+        <div class="legrow"><span>🗺️</span><b>Parcours</b> — Jardin, Crique, Banquise, Station, Manoir, Fête foraine, au hasard, ou grand mélange des 36 trous · <b>3, 6 ou 9 trous</b></div>
+        <div class="legrow"><span>🎁</span><b>Objets</b> : boîtes et farces, oui ou non · <b>💥 Chocs</b> : les balles se cognent ou se traversent</div>
+        <div class="note">Seul, tu peux t'entraîner : seuls tes records de trous sont inscrits.</div>
       </div>
     </div>
   </div>

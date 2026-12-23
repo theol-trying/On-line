@@ -8,7 +8,8 @@ import { AR, BR, HR, V0, MAXC } from './shared.js';
 const CEL = 60;
 const HYP = Math.hypot;
 // surfaces : [frein proportionnel par tick, frein constant]
-const SOL = { gazon: [0.972, 0.05], sable: [0.875, 0.16], glace: [0.9935, 0.008], savon: [0.989, 0.02] };
+const SOL = { gazon: [0.972, 0.05], sable: [0.875, 0.16], glace: [0.9935, 0.008], savon: [0.989, 0.02], arene: [0.955, 0.07], givre: [0.972, 0.03] };   // arene / givre : gazon et glace de la Bataille, plus accrocheurs (sinon tout le monde est à l'eau en 4 s)
+export const F_ARENE = 0.66;                              // Bataille : coups moins puissants
 const REB = 0.78, REB_MOB = 0.72, VTROU = 10.5, POP = 11.5;
 export const G = 0.5, HMUR = 15, HMOB = 24;              // pesanteur · hauteur des murets intérieurs · hauteur des obstacles mobiles et des champignons
 const AGE_MAX = 900;                                     // filet : aucune balle ne roule plus de 30 s
@@ -124,7 +125,7 @@ export function pas(H, b, M, ev, t) {
   if (b.cs > 0) b.cs--;
   if (b.z > 0) { voler(H, b, M, ev, R, t); return; }
   const z = zoneEn(H, b.x, b.y, t), k = z ? z.k : ''; let force = false, S = k === 'sable' ? SOL.sable : k === 'glace' ? SOL.glace : b.sav ? SOL.savon : SOL.gazon;
-  if (b.col) S = k === 'sable' ? SOL.sable : SOL.gazon;
+  if (H.arene && !b.sav) S = k === 'glace' ? SOL.givre : SOL.arene; if (b.col) S = k === 'sable' ? SOL.sable : SOL.gazon;
   if (k === 'pente') { if (!b.col) { b.vx += Math.cos(z.a) * z.f; b.vy += Math.sin(z.a) * z.f; force = true; } }
   else if (k === 'turbo') { const c = Math.cos(z.a), s = Math.sin(z.a); if (b.vx * c + b.vy * s < 17) { b.vx += c * 1.5; b.vy += s * 1.5; } force = true; if (ev) ev.turbo = 1; }
   else if (k === 'tapis' || k === 'tourne') {            // le sol bouge : la balle est entraînée à SA vitesse
@@ -159,13 +160,14 @@ export const EFFETS = ['sup', 'col', 'fan', 'gea', 'aim', 'hr', 'sav', 'ven'];
 export function effacerEffets(b) { b.sup = b.col = b.fan = b.gea = b.aim = false; b.hr = 0; b.sav = false; b.ven = null; }
 export function copierEffets(de, vers) { for (const k of EFFETS) if (de[k]) vers[k] = de[k]; return vers; }
 // lob vrai : coup lobé (vole 60 à 330 unités puis roule un peu)
-export function frapper(b, a, p, lob) {
-  p = Math.max(0, Math.min(1, p)); let v = lob ? 3.2 + 8.3 * p : vitesse(p); if (b.sup) v *= lob ? 1.35 : 1.5;
+// f : facteur de force (F_ARENE dans une arène)
+export function frapper(b, a, p, lob, f) {
+  p = Math.max(0, Math.min(1, p)); let v = (lob ? 3.2 + 8.3 * p : vitesse(p)) * (f || 1); if (b.sup) v *= lob ? 1.35 : 1.5;
   b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v; b.vz = lob ? 4.6 + 2.6 * p : 0; b.z = lob ? 0.01 : 0; b.repos = false; b.nb = 0; b.ox = null; b.age = 0; b.saut = 0; b.can = 0; b.cs = 0; b.ses = 0; b.perdue = false; b.dedans = false;
 }
 // coup simulé d'un bout à l'autre (bots) : où la balle s'arrête-t-elle ? eff : effets du coup (mêmes noms que sur une balle)
 export function simuler(H, x, y, a, p, t0, max, lob, eff) {
-  const b = balleNeuve(x, y); if (eff) copierEffets(eff, b); frapper(b, a, p, lob); let t = 0; const RIEN = [];
+  const b = balleNeuve(x, y); if (eff) copierEffets(eff, b); frapper(b, a, p, lob, H.arene ? F_ARENE : 1); let t = 0; const RIEN = [];
   for (; t < (max || 240) && !b.repos && !b.perdue && !b.dedans; t++) pas(H, b, H.m.length ? mobiles(H, t0 + t) : RIEN, null, t0 + t);
   return { x: b.x, y: b.y, trou: !!b.dedans, perdue: !!b.perdue, t, ouv: Math.max(H.ouv, b.ses || 0) > t0 + t };
 }
