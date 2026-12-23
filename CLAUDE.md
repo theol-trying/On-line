@@ -59,7 +59,7 @@ tenir à jour quand l'architecture ou les règles d'un jeu changent.
   Un simple `{t:'pick', id:'constructor'}` tuait le serveur (corrigé le 24/09). Tout appel au code d'un jeu hors
   tick/onMessage passe par `garde()` de `hub.js`.
 - Le snapshot renvoyé par `tick()` **doit** contenir `gs` (utilisé par le throttle du hub). Il ne doit **jamais** avoir de clé
-  `t`, `g`, `fx`, `shz` ou `pd` à lui : le hub les pose sur le message (un chrono nommé `t` écrasait `t: 'state'` — Micro Machines,
+  `t`, `g`, `fx`, `shz`, `surp`, `sx` ou `pd` à lui : le hub les pose sur le message (un chrono nommé `t` écrasait `t: 'state'` — Micro Machines,
   22/10 ; seul le test de fumée le voit, `fins-de-manche.mjs` appelle `tick()` en direct).
 - **Protocole delta, 3 endroits à garder identiques** : l'envoi (`hub.js` · `step()`), la reconstitution (`public/app.js` · message `state`)
   et sa réplique dans `test/smoke.mjs`. `pd` = `[siège, {champs changés}, {champ: [longueur gardée, éléments ajoutés]}]` : la 3e partie
@@ -76,6 +76,12 @@ tenir à jour quand l'architecture ou les règles d'un jeu changent.
   `immutable`, un contenu changé sous le même nom ne serait jamais re-téléchargé. Un jeu branche ses morceaux par
   `MUSIC_THEME.piste = '<id>'` et appelle `music.setIntensity(inten, m.gs)` (la phase menu/partie vient de `gs`).
   `stop()` / `dispose()` ne coupent pas le morceau : le jeu suivant enchaîne dessus (`public/piste.js`, contexte unique).
+- **Règles surprises** (23/12) : liste dans `public/regles.js`, tirage dans `games/surprise.js`, annonce et obscurité dans `public/surprise.js`.
+  Un nouveau jeu s'inscrit dans `REGLES_DE`, lit `room.regle` au départ de la manche (taille : `tailleRegle`, bonus) et appelle `creerNoir()` dans
+  son rendu. Vitesse et inversion viennent du hub. `REGLE_SURPRISE=noir node server.js` impose une règle, `jamais` les coupe. Contrôle : `test/surprise.mjs`.
+- **Succès** (23/12) : une ligne dans `BADGES` de `public/fiche.js` ; si la statistique n'existe pas, la compter dans `games/succes.js`. Champ
+  `best…` = maximum à la fusion des pseudos, autre nombre = somme (`fusionEntree`). Un nom de succès est sa clé : unique. Contrôle : `test/succes.mjs`.
+- **Plus belle action** : `creerJournal({ ralenti: RL })` et des `J.moment(…, poids)` bien pesés (3 et plus = rejouable ; bilan de manche : 5e argument vrai).
 - **Joystick analogique** : un jeu qui veut le vecteur du stick (et non des boutons) exporte `joyAna(dx, dy, fin)` dans son
   module ; `app.js` le passe à `joystickPour(id, mod.joy, mod.joyAna)` (Micro Machines : cap absolu).
 - **Circuits de Micro Machines** : un fichier par circuit, `public/games/micro/circuits/<id>.js`, inscrit dans
@@ -96,7 +102,7 @@ tenir à jour quand l'architecture ou les règles d'un jeu changent.
 ## Lancer et tester
 
 ```
-npm test                      # smoke.mjs (10 jeux, vrais clients WebSocket), fins-de-manche.mjs, bomberman-coincement.mjs, salle.mjs, sons.mjs, golf.mjs, verifier-circuits.mjs, verifier-golf.mjs — AVANT CHAQUE PUSH
+npm test                      # smoke.mjs (10 jeux, vrais clients WebSocket), fins-de-manche.mjs, bomberman-coincement.mjs, salle.mjs, sons.mjs, ralenti.mjs, surprise.mjs, succes.mjs, golf.mjs, verifier-circuits.mjs, verifier-golf.mjs — AVANT CHAQUE PUSH
 node server.js                # :3000, ou preview_start via .claude/launch.json
 HUB_TRACE=1 node server.js    # journalise chaque diffusion
 ```

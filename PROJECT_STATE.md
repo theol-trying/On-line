@@ -730,8 +730,8 @@ en QWERTY, et W A S D reste valable. Textes d'aide mis à jour (« Z Q S D (W A 
   reste 2 équipes ; points = équipes en lice − 1. Message `{t:'prono', seat}`, diffusion `{t:'pronos', l}` puis `res`. Cumul dans le
   pseudo-classement `pronos` (`paris`, `bons`, `pts`), hors classement global. Un revenant de Bomberman ne parie pas (il peut gagner).
 - **Fiche joueur (22/12)** — `public/fiche.js` : bouton 👤 ou clic sur un nom (`.lbn`, `.dn`, `.rdy`). Tout est calculé dans la page à
-  partir de `boards` : manches et victoires par jeu, 12 badges à 3 paliers (`BADGES`, seuils calés sur les vraies statistiques du
-  22/12), records de tour par circuit avec le rang, pronostics. « ← » ramène au classement d'où l'on vient. Rien de plus en base.
+  partir de `boards` : manches et victoires par jeu, succès (voir « Lot surprises », 23/12), records de tour par circuit avec le rang,
+  pronostics. « ← » ramène au classement d'où l'on vient. Rien de plus en base.
 - **Fantôme de Micro Machines (22/12)** — `public/games/micro/fantome.js` : bouton 👻 du salon, **éteint par défaut**, réglage personnel.
   Le meilleur tour est relevé dans le navigateur (10 points/s, 6 à 8 Ko), un par circuit@version et par sens, dans `localStorage`
   (`pong-lan-fantome:<clé>`) ; relevé même bouton éteint. Voiture translucide + avance/retard à chaque porte. Rien côté serveur.
@@ -1681,6 +1681,32 @@ reste discret), animation coupée par « Réduire les effets », décor simplifi
 
 Dessin d'une image, 5 à 10 participants, PC : 0,9 à 3 ms de médiane selon le jeu. **iPhone non mesuré.** L'accueil passe à 5 + 5 cartes sur PC,
 4 + 4 + 2 sur téléphone.
+
+## Lot « surprises » (23 décembre 2026) — trois ajouts communs aux 10 jeux
+### Règle surprise à chaque manche
+- **Liste et textes** `public/regles.js` (`REGLES`, `REGLES_DE` = règles possibles par jeu, `tailleRegle`) ; **tirage** `games/surprise.js`
+  (`creerSurprise`, `inverser`) ; **annonce et obscurité** `public/surprise.js` (`creerAnnonce`, `creerNoir`). 9 règles : vitesse double,
+  montagnes russes (6 s normales, 4 s doublées), commandes inversées, tout petit, géants, dans le noir, pluie de bonus, verglas (jeux à
+  inertie), mal de mer. Mini-golf : sans vagues ni mal de mer. Pong, Tron, Tanks, Bomberman, Snake : sans verglas.
+- Le hub tire au départ de la manche (`lancer()`), jamais deux fois de suite la même, et pose `room.regle` : le jeu la lit pour ses tailles et
+  ses bonus. Vitesse et inversion sont faites par le hub (pas de temps doublé, `inverser()` sur les messages d'entrée). Pas de règle seul en
+  piste, ni avec le défi du jour (Tanks, Bomberman). `sansRegles()` (facultatif) : règles sans effet dans le mode choisi.
+- Snapshot : `surp` (id de la règle) et `sx` (2 pendant l'accélération), posés par le hub. Réglage : bouton « 🃏 Surprises » du salon, game
+  master seul (à chaque manche / une sur trois / jamais, et règles écartées), gardé dans son navigateur (`pong-lan-regles`).
+- `REGLE_SURPRISE=<id>` impose une règle, `REGLE_SURPRISE=jamais` les coupe (les tests de fumée et de salle s'en servent).
+### Plus belle action rejouée
+- `public/ralenti.js` : après le ralenti final, le moment le plus lourd du journal (`J.moment(now, siège, texte, poids)`) est rejoué, son auteur
+  entouré (`dessinerVedette`). Si c'est aussi le dernier coup, une seule séquence. En dessous de 3 de poids, rien. Un appui passe une séquence.
+  Coupé par « Réduire les effets ». Mini-golf : son propre rejeu, inchangé. Tournoi : 11 s entre deux jeux.
+### Succès de la fiche joueur
+- 49 succès (`BADGES` de `public/fiche.js`) en 4 familles : carrière, jeu par jeu, règles surprises, secrets (7, cachés tant qu'ils ne sont pas
+  trouvés). Points : bronze 1, argent 2, or 3, secret 3 → titre (Débutant à Légende) et rang parmi les joueurs.
+- Ce que les classements ne savaient pas (séries, jours, foule, duel, équipe, tournois, victoires par règle) est compté par `games/succes.js`
+  (pur) dans le pseudo-classement `succes`, à partir du 23/12 : rien de rétroactif sur ces succès-là. Bots, mode triche et anonymes exclus ;
+  siège tenu par un bot à la fin : rien.
+- Annonce : `verifSucces()` d'`app.js` compare `niveaux()` avant et après la fin de manche ; `#succesBox` pour soi, une note pour les autres,
+  toujours après le ralenti (`quandCarte`).
+- Tests : `test/surprise.mjs`, `test/ralenti.mjs`, `test/succes.mjs`. **Non vérifié** : iPhone, partie à plusieurs vraies personnes.
 
 ## Limites connues (assumées)
 - ~~Prédiction locale de sa raquette~~ **FAIT (23/09)** — voir « Prédiction locale (Pong) ».

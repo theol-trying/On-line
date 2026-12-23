@@ -34,13 +34,15 @@ leaderboard.js       Persistance : Upstash Redis (REST + fetch natif) en ligne, 
                      (classements par jeu + classement du jour remis à zéro chaque jour)
 apercu.js            Icônes et image du lien partagé, dessinées par le code (PNG sans fichier binaire)
 games/pronos.js      Pronostics des éliminés
+games/surprise.js    Règle surprise de chaque manche : tirage, réglage (liste : public/regles.js, annonce : public/surprise.js)
+games/succes.js      Comptage des succès de la fiche joueur
 dayseed.js           Graine dérivée de la date (UTC) : même carte pour tout le monde pendant 24 h (« défi du jour »)
 public/patterns.js   Motifs par siège (rayures, pois, chevrons…) — accessibilité daltonien et lisibilité à 6 joueurs
 games/<id>/server.js       Logique autoritative d'un jeu
 public/games/<id>/client.js  Rendu canvas, HUD, sons, contrôles
 public/games/<id>/shared.js  Constantes partagées serveur ↔ client
 public/app.js        Shell client : réseau, lobby, réglages, avatars, tournoi, chargement du jeu actif
-public/fiche.js      Fiche joueur : statistiques, badges, records de tour
+public/fiche.js      Fiche joueur : statistiques, 49 succès, records de tour
 public/music.js      Moteur de musique partagé (morceaux en fichiers, musique générée en repli)
 public/piste.js      Lecteur des morceaux : un seul contexte audio pour toute la page, boucles en fondu
 public/music/        Les 18 morceaux (menu + partie ; le Mini-golf a une musique générée)
