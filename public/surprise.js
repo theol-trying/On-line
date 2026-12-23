@@ -34,7 +34,7 @@ export function creerAnnonce(calme) {                      // calme() : « rédu
     document.body.classList.toggle('rg-tangage', r.id === 'tangage' && ph === 'jeu');
     poser(r, neuve && ph === 'annonce' && !calme());
     if (ph === 'annonce' && neuve && !calme()) rouler(r);
-    if (ph === 'jeu') petitT = setTimeout(() => el.classList.add('mini'), 5000);      // puis l'icône seule : le plateau reste dégagé
+    if (ph === 'jeu') petitT = setTimeout(() => el.classList.add('mini'), 4500);      // puis l'icône seule : le plateau reste dégagé
   }
   return { maj, cacher };
 }

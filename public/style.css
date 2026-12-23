@@ -1394,16 +1394,21 @@ body.flat #gamemenu .vcard{ -webkit-transition:none; transition:none; }
 #regleBox b{ display:block; font-size:22px; line-height:1.2; }
 #regleBox small{ display:block; margin-top:4px; font-size:14px; line-height:1.3; color:#d9dcf2; }
 #regleBox.roule b, #regleBox.roule small{ visibility:hidden; }
-#regleBox.puce{ top:6px; width:auto; max-width:86%; padding:5px 12px; border-width:1px; border-radius:20px; background:rgba(14,12,34,.72); box-shadow:none; white-space:nowrap; -webkit-animation:none; animation:none; }
+#regleBox.puce{ top:3px; width:auto; max-width:86%; padding:3px 11px; border-width:1px; border-radius:20px; background:rgba(14,12,34,.72); box-shadow:none; white-space:nowrap; -webkit-animation:none; animation:none; }
 #regleBox.puce .rgtete, #regleBox.puce small{ display:none; }
 #regleBox.puce .rgico, #regleBox.puce b{ display:inline; font-size:14px; vertical-align:middle; }
 #regleBox.puce b{ margin-left:6px; }
-#regleBox.mini{ padding:3px 8px; background:rgba(14,12,34,.5); border-color:rgba(255,210,58,.5); } #regleBox.mini b{ display:none; }
+#regleBox.mini{ padding:2px 7px; background:rgba(14,12,34,.5); border-color:rgba(255,210,58,.5); } #regleBox.mini b{ display:none; }
+#pong-root #regleBox.puce{ left:26px; top:30px; -webkit-transform:none; transform:none; }   /* Pong : dans le coin, le milieu du haut est la place d'une raquette */
 #regleBox.puce.vif{ border-color:#ff7a3a; background:rgba(120,30,10,.8); -webkit-animation:rgvif .5s ease-in-out infinite alternate; animation:rgvif .5s ease-in-out infinite alternate; }
 @-webkit-keyframes rgpop{ from{ opacity:0; -webkit-transform:translateX(-50%) scale(.85); } to{ opacity:1; -webkit-transform:translateX(-50%) scale(1); } }
 @keyframes rgpop{ from{ opacity:0; transform:translateX(-50%) scale(.85); } to{ opacity:1; transform:translateX(-50%) scale(1); } }
 @-webkit-keyframes rgvif{ to{ -webkit-transform:translateX(-50%) scale(1.12); } }
 @keyframes rgvif{ to{ transform:translateX(-50%) scale(1.12); } }
+#pong-root #regleBox.puce.vif{ -webkit-animation:none; animation:none; }
+@media (max-width:600px) and (orientation:portrait){    /* téléphone : entre ✕ et ⏸, au-dessus du plateau, sans rien couvrir */
+  #regleBox.puce, #pong-root #regleBox.puce{ left:50%; top:auto; bottom:100%; margin-bottom:12px; max-width:64%; -webkit-transform:translateX(-50%); transform:translateX(-50%); }
+}
 /* « Mal de mer » : le plateau tangue (recul de 10 % : les coins restent à l'écran) */
 body.rg-tangage .canvas-wrap canvas{ -webkit-animation:rgtangue 5s ease-in-out infinite; animation:rgtangue 5s ease-in-out infinite; }
 @-webkit-keyframes rgtangue{ 0%,100%{ -webkit-transform:scale(.9) rotate(-6deg); } 50%{ -webkit-transform:scale(.9) rotate(6deg); } }

@@ -1369,7 +1369,7 @@ export default (function () {
       dangerK = soft ? dangerK + (dangerT - dangerK) * Math.min(1, dtm / 90) : dangerT * 0.6;
       if (dangerK > 0.03) drawDanger(ctx, ARENA, ARENA, dangerK * (A.contrast ? 1 : 0.8), soft ? now : 0);
     } else dangerK = 0;
-    if (snap) { drawMarkers(now); drawChips(now); }         // repères au-dessus du crépuscule : toujours nets
+    if (snap) { drawMarkers(now); if (snap.surp !== 'noir' || snap.gs !== 'play') drawChips(now); }         // repères au-dessus du crépuscule : toujours nets
     CALL.draw(ctx, ARENA, ARENA, now, A);                   // « DOUBLÉ ! » / « TRIPLÉ ! » / « CARNAGE ! »
     if (rf) { if (rf.b.rush) drawRush(rf.b); }
     else if (snap && snap.rush && (snap.gs === 'play' || snap.gs === 'countdown')) drawRush(snap);
