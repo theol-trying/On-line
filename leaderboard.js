@@ -271,13 +271,14 @@ function hydrate(d) {
 // Fusion générique d'une entrée : records « au plus grand » (best*, most*) → max, « au plus petit »
 // (fastest*, fewest*) → min, compteurs → somme. Micro Machines a deux records de TEMPS, où 0 veut dire « aucun » et où le
 // plus petit gagne : bestLap (nommé best*, il était fusionné au plus LENT) et bl, un par circuit (il était ignoré).
+// Le Mini-golf en a deux par trou : rc (moins de coups) et rs (temps le plus court).
 const plusCourt = (x, y) => (!(x > 0) ? y : !(y > 0) ? x : Math.min(x, y));
 function fusionEntree(a, b) {
   for (const k in b) {
     if (!own(b, k) || k === 'name') continue;
     const x = a[k], y = b[k];
     if (k === 'bestLap') { a[k] = plusCourt(x, y) || 0; continue; }
-    if (k === 'bl' && y && typeof y === 'object') {
+    if ((k === 'bl' || k === 'rc' || k === 'rs') && y && typeof y === 'object') {
       const bl = x && typeof x === 'object' ? x : (a[k] = {});
       for (const c in y) if (own(y, c)) bl[c] = plusCourt(own(bl, c) ? bl[c] : 0, y[c]);
       continue;
